@@ -1,0 +1,599 @@
+// Thánh Gióng — playable prologue (film scenes 1–3 + a glimpse of 4).
+// The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
+import * as THREE from 'three';
+import { makePost } from './post_ts.js';
+import { T, SHOTS, bar, shotAt } from './story.js';
+import { buildField } from './field.js';
+import { buildHouse } from './house.js';
+import { buildVillage } from './village.js';
+import { drawOverlay, overlayReady } from './ui.js';
+import { K, faceAll } from './common.js';
+import { makeChar } from './chars.js';
+
+const W = 1280, H = 720;
+const $ = id => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+$('stage').appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(30, W / H, .1, 2000);
+const field = buildField(), house = buildHouse(), village = buildVillage();
+const setOf = id => id === 'field' ? field : id === 'house' || id === 'yard' ? house : village;
+// anti-aliasing (settings): Off = no multisampling, MSAA = 4× multisampling, SSAA = also render at 2× and scale down
+const AA = { Off: 0, MSAA: 1, 'SSAA 2×': 2 };
+let aa = 'MSAA', post, V;
+try { const s = localStorage.getItem('tg.aa'); if (s in AA) aa = s; } catch {}
+function buildPost() {
+  post?.composer.passes.forEach(p => p.dispose?.()); post?.composer.dispose();
+  post = makePost(renderer, field.scene, camera, W, H, { ssaa: Math.max(1, AA[aa]) });
+  if (!AA[aa]) post.dof.rt.samples = 0;   // not yet allocated on the GPU, so this takes
+  V = post.vig.uniforms;
+}
+buildPost();
+await overlayReady();
+const ov = $('ov').getContext('2d');
+const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H); $('wrap').style.transform = `scale(${s}) translate(-50%,-50%)`; };
+addEventListener('resize', fit); fit();
+
+// —— rendering: same post settings as the film (main.js) ——
+const _v = new THREE.Vector3();
+// render distance (gameplay only): cut the camera's far plane and fade the world into the set's fog before it
+// far: draw distance; blur: how much of the tilt-shift/focus blur stage 1 keeps (stage 2 always keeps the film's)
+const DIST = { Near: { far: 35, blur: 1 }, Medium: { far: 70, blur: .65 }, Far: { far: 140, blur: .3 }, Max: { far: 2000, blur: 0 } };
+let dist = 'Max';
+try { const s = localStorage.getItem('tg.dist'); if (s in DIST) dist = s; } catch {}
+function frame(S, t, shot, after, distBlur = false) {
+  post.dof.scene = S.scene; camera.far = after && !cut ? DIST[dist].far : 2000;   // every camera path below updates the projection
+  V.fade.value = 1; post.bloom.strength = .55; post.bloom.radius = .75; post.bloom.threshold = .85; renderer.toneMappingExposure = 1.15;
+  V.warm.value = .1; V.sat.value = 1.05; V.amt.value = .62; V.contrast.value = .2;
+  let r = S.update(t, shot, camera, post, renderer);
+  if (after) r = after();                        // gameplay: move the camera and player after the film's update
+  let tc = r?.tiltC ?? .45;
+  if (r?.tiltC == null && r?.subj) { camera.updateMatrixWorld(); _v.copy(r.subj).project(camera); tc = Math.min(.8, Math.max(.2, _v.y * .5 + .5)); }
+  post.dof.tiltAmt = 17 * K; post.dof.tiltC = tc; post.dof.tiltW = .075; post.dof.tiltF = .3;
+  post.dof.maxCoc = Math.max(post.dof.maxCoc, 24 * K); V.sat.value *= 1.16; V.contrast.value = .28;
+  if (after && distBlur) { post.dof.maxCoc *= DIST[dist].blur; post.dof.tiltAmt *= DIST[dist].blur; }
+  const fog = S.scene.fog, d0 = fog.density;
+  if (after && !cut && dist !== 'Max') fog.density = Math.max(d0, 1.9 / DIST[dist].far);
+  post.composer.render(); fog.density = d0;
+}
+const filmFrame = t => { const shot = shotAt(t); frame(setOf(shot.id), t, shot); drawOverlay(t); };
+
+// —— audio: slices of the film's mix ——
+const AC = new AudioContext();
+let mix = null, src = null, srcGain = null;
+fetch('audio/mix.m4a').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(b => mix = b).catch(e => console.warn('no soundtrack', e));
+function stopMix(f = .4) {
+  if (!src) return;
+  srcGain.gain.setTargetAtTime(0, AC.currentTime, f / 3); src.stop(AC.currentTime + f); src = null;
+}
+function playMix(from, to, loop = false) {
+  stopMix(); if (!mix) return;
+  src = AC.createBufferSource(); src.buffer = mix; srcGain = AC.createGain(); src.connect(srcGain).connect(AC.destination);
+  srcGain.gain.setValueAtTime(0, AC.currentTime); srcGain.gain.linearRampToValueAtTime(1, AC.currentTime + .3);
+  if (loop) { src.loop = true; src.loopStart = from; src.loopEnd = to; src.start(0, from); } else src.start(0, from, to - from);
+}
+
+// —— input ——
+const keys = {};
+let yaw = Math.PI, pitch = .42, locked = false;
+let interact = null, paused = false;
+const OK_KEYS = ['KeyE', 'Enter', 'Space'];
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Enter' && cut) cut.skip = true;
+  if (e.code === 'KeyP' && !cut && $('menu').style.display === 'none') return settings(!paused);
+  if (paused || cut || e.repeat) return;
+  if (picker) {                                          // a choice is open: move, confirm, or pick by number
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') picker.up();
+    else if (e.code === 'KeyS' || e.code === 'ArrowDown') picker.down();
+    else if (OK_KEYS.includes(e.code)) picker.ok();
+    else if (/^Digit[1-9]$/.test(e.code)) picker.n(+e.code.slice(5) - 1);
+    return;
+  }
+  if (advance && OK_KEYS.includes(e.code)) return advance();
+  if (e.code === 'KeyE') interact?.();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+document.addEventListener('pointerlockchange', () => locked = document.pointerLockElement === $('wrap'));
+addEventListener('mousemove', e => { if (!locked) return; yaw -= e.movementX * .0025; pitch = Math.min(1.1, Math.max(.12, pitch + e.movementY * .002)); });
+$('wrap').addEventListener('click', () => {
+  if (paused || $('menu').style.display !== 'none') return;
+  if (advance) return advance();                                         // a scripted line: click to continue
+  if (picker) return;
+  if ($('dlg').style.display === 'block' && interact) return interact(); // a villager's line
+  if (!scripted && !locked) lock();
+});
+const lock = () => Promise.resolve($('wrap').requestPointerLock()).catch(() => {});   // refused when the page isn't focused: click again
+const axis = (a, b) => (keys[a[0]] || keys[a[1]] ? 1 : 0) - (keys[b[0]] || keys[b[1]] ? 1 : 0);
+
+// —— the guide: marching dots from the player to the goal, a ring and a bobbing arrow over it ——
+const gMat = new THREE.MeshBasicMaterial({ color: '#fff0b8', toneMapped: false, transparent: true, opacity: .95, depthWrite: false });
+const NDOT = 90, dots = new THREE.InstancedMesh(new THREE.CircleGeometry(.17, 12).rotateX(-Math.PI / 2), gMat, NDOT);
+const ring = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 40).rotateX(-Math.PI / 2), gMat);
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(.22, .55, 4).rotateX(Math.PI), gMat);
+dots.frustumCulled = false;   // its bounds are computed once from stale instances: never cull it
+const guide = new THREE.Group(); guide.add(dots, ring, arrow);
+const _m = new THREE.Object3D();
+function drawGuide(scene, from, to, y, s, t, ah = 1.9) {
+  if (guide.parent !== scene) scene.add(guide);
+  guide.visible = true;
+  const dx = to.x - from.x, dz = to.z - from.z, len = Math.hypot(dx, dz), gap = .6 * s, off = (t * 1.5 * s) % gap;
+  let n = 0;
+  for (let d = .6 * s + off; d < len - 1.1 * s && n < NDOT; d += gap, n++) {
+    _m.position.set(from.x + dx * d / len, y + .03, from.z + dz * d / len); _m.scale.setScalar(s); _m.updateMatrix(); dots.setMatrixAt(n, _m.matrix);
+  }
+  dots.count = n; dots.instanceMatrix.needsUpdate = true;
+  ring.position.set(to.x, y + .03, to.z); ring.scale.setScalar(s * (1 + .08 * Math.sin(t * 4)));
+  arrow.position.set(to.x, y + (ah + .2 * Math.sin(t * 3)) * s, to.z); arrow.scale.setScalar(s); arrow.rotation.y = t;
+}
+
+// —— a third-person walker ——
+// shortcut: circle colliders and hand-placed walls, no physics; fine for two small maps
+function walker(p, o, dt) {
+  const fw = axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']), rt = axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  let mx = fx * fw + rx * rt, mz = fz * fw + rz * rt; const l = Math.hypot(mx, mz);
+  if (l < .01) return false;
+  const sp = o.speed * (keys.ShiftLeft || keys.ShiftRight ? 1.8 : 1) * dt;
+  mx /= l; mz /= l;
+  p.x += mx * sp; p.z += mz * sp; window.GAME.p = p;
+  for (let k = 0; k < 2; k++) for (const [x0, x1, z0, z1] of o.boxes ?? []) {   // walls and furniture: push the body (radius o.r) out of each box
+    const r = o.r ?? .3, cx = Math.max(x0, Math.min(x1, p.x)), cz = Math.max(z0, Math.min(z1, p.z)), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d >= r) continue;
+    if (d > 1e-5) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; continue; }
+    const e = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z], i = e.indexOf(Math.min(...e));   // centre inside: out through the nearest side
+    if (i === 0) p.x = x0 - r; else if (i === 1) p.x = x1 + r; else if (i === 2) p.z = z0 - r; else p.z = z1 + r;
+  }
+  for (const [cx, cz, r] of o.solids) { const ddx = p.x - cx, ddz = p.z - cz, d = Math.hypot(ddx, ddz); if (d < r && d > 1e-4) { p.x = cx + ddx / d * r; p.z = cz + ddz / d * r; } }
+  const [x0, x1, z0, z1] = o.bounds; p.x = Math.min(x1, Math.max(x0, p.x)); p.z = Math.min(z1, Math.max(z0, p.z));
+  const side = mx * rx + mz * rz; if (Math.abs(side) > .15) o.flip = side < 0;   // sprites are drawn facing right
+  return true;
+}
+// blockers fade out and back in rather than popping (each gets its own copy of its materials, once)
+function fadeTo(objs, target, k) {
+  for (const o of objs) {
+    const u = o.userData;
+    if (u.op === undefined) { u.op = 1; u.mats = []; o.traverse(m => { if (m.material) { m.material = m.material.clone(); u.mats.push(m.material); } }); }
+    u.op += (target - u.op) * k;
+    for (const m of u.mats) { m.transparent = u.op < .99; m.opacity = u.op; m.depthWrite = u.op > .6; }
+    o.visible = u.op > .03;
+  }
+}
+let lift = 0;   // eased extra pitch while something stands behind the player
+function chase(p, d, h, y = 0, blockers = [], dt = 0) {
+  let pp = pitch;
+  const at = d => camera.position.set(p.x + Math.sin(yaw) * Math.cos(pp) * d, y + h + Math.sin(pp) * d, p.z + Math.cos(yaw) * Math.cos(pp) * d);
+  const c = camera.position, blocks = b => {                         // does the sight line pass through this hut or wall?
+    for (let s = .15; s <= 1; s += .085) if (b.hit(p.x + (c.x - p.x) * s, p.z + (c.z - p.z) * s, y + h + (c.y - y - h) * s)) return true;
+    return false;
+  };
+  at(d); while (pp < .8 && blockers.some(blocks)) at(d, pp += .05);  // something behind the player: how far to rise over it
+  lift += (pp - pitch - lift) * Math.min(1, dt * 4); pp = pitch + lift; at(d);   // ease there instead of jumping
+  for (const b of blockers) fadeTo(b.objs, blocks(b) ? 0 : 1, Math.min(1, dt * 7));   // whatever still hides them fades away
+  camera.fov = 40; camera.updateProjectionMatrix(); camera.lookAt(p.x, y + h, p.z);
+}
+
+// —— game state ——
+let play = null, cut = null, clock = 0;
+const hint = (s) => { $('hint').style.opacity = s ? 1 : 0; if (s) $('hint').textContent = s; };
+const keysLine = s => $('keys').textContent = s;
+const fade = (o, ms = 600) => new Promise(r => { $('fade').style.transition = `opacity ${ms}ms`; $('fade').style.opacity = o; setTimeout(r, ms); });
+
+// Act 1 — the old woman in the village; the light leads to the footprint
+const PRINT = new THREE.Vector3(-.6, 0, 3.9);                       // where she steps in the film
+// the village (villageplan.js) as the field set placed it: houses are boxes; hedge, trees, posts are circles
+const toField = field.village.at;
+const HUT_BLOCK = field.village.huts.map(h => ({ hit: (px, pz, yy) => yy < 4.6 && Math.hypot(px - h.x, pz - h.z) < h.r + .2, objs: [h.obj] }));
+const fieldSolids = [...field.village.circles, ...field.bams.slice(field.village.bams.length).map(b => [b.position.x, b.position.z, .45])];
+// villagers: walk their paths, stop and turn to her when she is near; Tâm knows about the footprint
+// positions are plan coordinates (villageplan.js), placed with the field set's transform
+const NPCS = [
+  { kind: 'villager3', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'It’s just out past the village gate. Go and see it for yourself!'] },
+  { kind: 'villager', name: 'Mrs. Hoa', path: [[-14, 3.7], [-22, 3.7]], lines: ['The rice is heavy this year. Heaven is kind to Phù Đổng.'] },
+  { kind: 'villager2', name: 'Mr. Bảo', path: [[-12.3, -17], [-12.3, -3]], lines: ['Traders say invaders are gathering beyond the river…', 'May the King keep us safe.'] },
+  { kind: 'villager2', name: 'Mrs. Lan', path: [[-12.3, 9], [-12.3, 21]], lines: ['Good morning, Grandmother! Off to the fields so early?'] },
+  { kind: 'villager', name: 'Old Phúc', path: [[10.2, -11], [10.2, 20]], lines: ['My buffalo wandered off again.', 'If you see him, send him home!'] },
+  { kind: 'villager3', name: 'Mr. Đức', path: [[-10, -12.75], [8, -12.75]], lines: ['I’m patching my roof before the rains come.', 'Shall I look at yours too, Grandmother?'] },
+  { kind: 'villager', name: 'Miss Thảo', path: [[13, 21.8], [-2, 21.8]], lines: ['The well water is so cold this morning!'] },
+  { kind: 'villager2', name: 'Mrs. Mai', at: [-19, 14], lines: ['Come by later, Grandmother. I’m making sticky rice cakes.'] },
+  { kind: 'villager3', name: 'Mrs. Cúc', at: [2.5, -5.4], lines: ['You look tired, Grandmother. Don’t work too hard in the fields today.'] },
+  { kind: 'villager', name: 'Young Hùng', path: [[-21, 5.5], [-13.5, 5.5]], lines: ['They say a giant once walked these hills.', 'My grandfather swore it was true!'] },
+].map(d => ({ ...d, at: d.at && toField(...d.at), path: d.path?.map(([x, z]) => toField(x, z)) }))
+  .map(d => { const c = makeChar(d.kind); field.scene.add(c.root); const [x, z] = d.at ?? d.path[0]; return { ...d, c, pos: new THREE.Vector3(x, 0, z), seg: 1, wait: 0, walk: 0, flip: false }; });
+const TALK_R = 2.2, FIND_TAM = 'Find Farmer Tâm at the village gate. Something happened this morning.';
+const START = toField(-18, 4.6);
+const [hx0, hx1, hz0, hz1] = (() => { const [x0, x1, z0, z1] = [-24, 20, -20, 24], a = toField(x0, z0), b = toField(x1, z1); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; })();
+const EDGE = [[-33, hx0, -77, hz1], [hx1, 33, -77, hz1]];   // beside the hedge, outside it: no way round the back   // on the main lane in the middle of the village
+function moveNpcs(dt, p, talking) {
+  for (const n of NPCS) {
+    n.moving = false;
+    if (!n.path || n === talking || p.distanceTo(n.pos) < TALK_R) continue;
+    if (n.wait > 0) { n.wait -= dt; continue; }
+    const [tx, tz] = n.path[n.seg], dx = tx - n.pos.x, dz = tz - n.pos.z, d = Math.hypot(dx, dz);
+    if (d < .05) { n.seg = (n.seg + 1) % n.path.length; n.wait = 1.5 + (n.name.length % 3); continue; }
+    const s = Math.min(d, 1.1 * dt); n.pos.x += dx / d * s; n.pos.z += dz / d * s; n.moving = true; n.dx = dx; n.dz = dz; n.walk += dt;
+  }
+}
+function drawNpcs(p) {
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  for (const n of NPCS) {
+    n.c.root.position.copy(n.pos);
+    if (n.moving) n.flip = n.dx * rx + n.dz * rz < 0;
+    else if (p.distanceTo(n.pos) < TALK_R + 1) n.flip = (p.x - n.pos.x) * rx + (p.z - n.pos.z) * rz < 0;   // turn to her
+    n.c.frame(n.moving ? 'w' + (Math.floor(n.walk * 6) % 4) : 'idle'); n.c.face(camera, n.flip);
+  }
+}
+const FAR_AWAY = new THREE.Vector3(1e4, 0, 1e4);
+const nearestNpc = p => NPCS.filter(n => p.distanceTo(n.pos) < TALK_R).sort((a, b) => p.distanceTo(a.pos) - p.distanceTo(b.pos))[0];
+function say(n, i) {
+  $('dlg').style.display = n ? 'block' : 'none';
+  if (n) { $('dlg').querySelector('b').textContent = n.name; $('dlg').querySelector('span').textContent = n.lines[i]; }
+}
+
+function act1() {
+  const p = new THREE.Vector3(START[0], 0, START[1]), o = { speed: 2.2, solids: fieldSolids, boxes: [...field.village.boxes, ...EDGE], r: .35, bounds: [-31.5, 31.5, -76, 20], flip: false };
+  const tam = NPCS.find(n => n.key);
+  yaw = Math.PI; pitch = .42; lift = 0; let walk = 0, stomp = 0, told = false, talking = null, line = 0;
+  hint(FIND_TAM); keysLine('WASD move · mouse look (click) · Shift run · E talk · P settings');
+  playMix(.5, bar(3) - .3, true);
+  interact = () => {
+    if (talking) {
+      if (++line < talking.lines.length) return say(talking, line);
+      if (talking.key) told = true;
+      hint(told ? 'Follow the light to the footprint in the paddy' : FIND_TAM);
+      talking = null; return say(null);
+    }
+    const n = nearestNpc(p); if (n) { talking = n; line = 0; say(n, 0); hint(''); }
+  };
+  play = dt => {
+    moveNpcs(dt, p, talking);
+    o.solids = [...fieldSolids, ...NPCS.map(n => [n.pos.x, n.pos.z, .55])];
+    const moving = !stomp && !talking && walker(p, o, dt); if (moving) walk += dt;
+    const near = !talking && !stomp && nearestNpc(p);
+    $('talk').textContent = near ? `E — talk to ${near.name}` : '';
+    if (!stomp && p.distanceTo(PRINT) < 1.1) { stomp = clock; interact = null; hint(''); keysLine(''); p.copy(PRINT); stopMix(.3); }
+    if (stomp && clock - stomp > 1.1) { play = null; toCut(T.step - .8, SHOTS[1].b, act2); }
+    frame(field, clock, SHOTS[0], () => {
+      const Wm = field.W; Wm.root.position.copy(p);
+      Wm.frame(stomp ? 'step' : moving ? 'w' + (Math.floor(walk * 7) % 4) : (Math.floor(clock * 1.2) % 2 ? 'idle' : 'idle1'));
+      chase(p, 7.5, 1.2, 0, HUT_BLOCK, dt);
+      if (talking) o.flip = (talking.pos.x - p.x) * Math.cos(yaw) - (talking.pos.z - p.z) * Math.sin(yaw) < 0;   // face whoever she talks to
+      Wm.face(camera, o.flip); drawNpcs(p);
+      if (stomp || talking) guide.visible = false;
+      else if (told) drawGuide(field.scene, p, PRINT, 0, 1, clock);
+      else drawGuide(field.scene, p, tam.pos, 0, .8, clock, 3.1);
+      const subj = p.clone().setY(.9); post.dof.focus = camera.position.distanceTo(subj);
+      return { subj };
+    }, true);
+  };
+}
+
+// Act 2 — the silent child explores the night house, then crawls back to his mat; the film's gong scene follows
+const MAT = new THREE.Vector3(.9, 0, .5), DOOR_OUT = new THREE.Vector3(-4.9, 0, .6), BABY = .6;   // the boy sprite is sized for the film's close-ups: smaller in play
+// round things: jars, the kneeling mother, gate posts, the haystack, tree trunks
+const houseSolids = [[3.3, -2, .4], [3.5, -1.1, .33], [-3.4, -2.1, .36], [-1.6, .9, .4], ...house.village.circles];
+// walls (door gap z -.3…1.5 in the left wall) and furniture: low table, altar cabinet
+const houseBoxes = [[-4.21, 4.21, -2.91, -2.69], [-4.21, -3.99, -2.91, -.3], [-4.21, -3.99, 1.5, 2.91], [3.99, 4.21, -2.91, 2.91], [-4.21, 4.21, 2.69, 2.91],
+  [-1.1, -.3, .02, .58], [.5, 2.3, -2.69, -2.07], ...house.village.boxes];
+// the film's house is a cutaway (no front wall, a half-height right wall); in play it is closed, and any wall
+// between the camera and the baby is cut away instead
+const [backW, leftW1, leftW2, rightW] = house.walls;
+const frontW = house.wall(8.2, 3, .22, 0, 2.8), rightUp = house.wall(.22, 1.8, 5.6, 4.1, 0); rightUp.position.y = .25 + 1.2;
+const PLAY_WALLS = [frontW, rightUp];
+const filmWalls = () => house.walls.forEach(m => m.visible = !PLAY_WALLS.includes(m));
+filmWalls();
+const rect = (x0, x1, z0, z1) => (x, z, yy) => yy < 3.3 && x > x0 && x < x1 && z > z0 && z < z1;
+const WALL_BLOCK = [
+  { hit: rect(-4.2, 4.2, -2.95, -2.65), objs: [backW] }, { hit: rect(-4.25, -3.95, -2.85, -.3), objs: [leftW1] },
+  { hit: rect(-4.25, -3.95, 1.5, 2.9), objs: [leftW2] }, { hit: rect(3.95, 4.25, -2.85, 2.85), objs: [rightW, rightUp] },
+  { hit: rect(-4.2, 4.2, 2.65, 2.95), objs: [frontW] },
+];
+function act2() {
+  const boy = house.boy, p = MAT.clone(), o = { speed: .8, solids: houseSolids, boxes: houseBoxes, r: .22, bounds: [-9.4, 10, -9, 10], flip: false };
+  yaw = .35; pitch = .55; let walk = 0, moved = false, night = false;
+  boy.root.scale.setScalar(BABY); fadeTo(WALL_BLOCK.flatMap(b => b.objs), 1, 1); lift = 0;
+  hint('Three years passed. Gióng could not speak, smile or walk.'); keysLine('WASD crawl · mouse look (click) · P settings');
+  playMix(bar(6), bar(8), true);
+  play = dt => {
+    const moving = walker(p, o, dt); if (moving) { walk += dt; moved = true; }
+    if (!night && clock > 6) hint(moved ? '' : 'Crawl around the house (WASD)');
+    if (!night && ((moved && p.distanceTo(MAT) > 2.2 && clock > 10) || clock > 45)) { night = true; hint('It is late. Crawl back to your mat.'); }
+    if (night && p.distanceTo(MAT) < .45) {
+      play = null; hint(''); keysLine('');
+      return envoyNight();
+    }
+    const y = Math.abs(p.x) < 4.2 && Math.abs(p.z) < 2.9 ? .26 : 0;
+    frame(house, bar(5) + 1 + clock % 9, SHOTS[1], () => {
+      boy.root.position.set(p.x, y, p.z);
+      boy.frame(moved ? 'crawl' + (Math.floor(walk * 3) % 2) : Math.floor(clock * .8) % 2 ? 'lie1' : 'lie0');
+      chase(p, 2.6, .25, y, WALL_BLOCK, dt); boy.face(camera, o.flip, moved ? .2 : 1.15);
+      const indoors = p.x > -4.1 && p.x < 4.1 && p.z > -2.8 && p.z < 2.8;                     // outside: lead to the door first
+      if (night) drawGuide(house.scene, p, indoors ? MAT : DOOR_OUT, y, .4, clock); else guide.visible = false;
+      const subj = p.clone().setY(y + .2); post.dof.focus = camera.position.distanceTo(subj); post.dof.aper = 300 * K;
+      return { subj };
+    });
+    ov.clearRect(0, 0, W, H);
+  };
+}
+
+// —— scripted scenes (the envoy's night): lines, choices and walking actors, driven by plain async code ——
+const waits = [];
+const wait = sec => new Promise(r => waits.push({ t: clock + sec, r }));   // game time: pauses with the settings page
+let advance = null, picker = null, scripted = false;
+function line(name, text, auto = 0) {   // auto = seconds before it moves on by itself; 0 waits for E / click
+  say({ name, lines: [text] }, 0); $('dlg').classList.toggle('auto', !!auto); stage.talker = name;
+  return new Promise(r => {
+    const done = () => { if (advance !== done) return; advance = null; stage.talker = null; r(); };
+    advance = done; if (auto) wait(auto).then(done);
+  });
+}
+const ARROW = '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg></i>';
+function choose(opts, refuse = []) {   // refuse: options that lead nowhere; picking one just shakes it
+  return new Promise(r => {
+    const box = $('choices'); box.innerHTML = ''; let sel = 0;
+    const mark = i => { sel = i; [...box.children].forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); }); };
+    const pick = i => {
+      if (refuse.includes(i)) { const b = box.children[i]; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
+      box.style.display = 'none'; picker = null; r(i);
+    };
+    opts.forEach((o, i) => {
+      const b = document.createElement('button'); b.setAttribute('role', 'option'); b.innerHTML = ARROW; b.append(o);
+      b.onclick = e => { e.stopPropagation(); pick(i); }; b.onmouseenter = () => mark(i); box.appendChild(b);
+    });
+    mark(0); box.style.display = 'flex'; document.exitPointerLock(); $('dlg').classList.add('auto');   // no "continue" cue while choosing
+    picker = { up: () => mark((sel + opts.length - 1) % opts.length), down: () => mark((sel + 1) % opts.length), ok: () => pick(sel), n: i => i < opts.length && pick(i) };
+  });
+}
+
+// the cast beyond the film's: the mother on her feet, villagers who come out to hear the envoy
+const momW = makeChar('woman'), folk = ['villager3', 'villager2', 'villager', 'villager', 'villager3'].map(k => makeChar(k));
+[momW, ...folk].forEach(c => { c.root.visible = false; house.scene.add(c.root); });
+const actor = (c, o = {}) => ({ c, x: 0, z: 0, on: false, frame: 'idle', face: null, walk: 0, to: null, ...o });
+const A = { env: actor(house.env), mom: actor(momW), folk: folk.map(c => actor(c, { frame: 'watch' })) };
+const stage = { cam: null, subj: null, boy: 'lieOpen', kneel: 'kneel', talker: null };
+const walkTo = (a, x, z, sp = 1.5) => new Promise(r => { a.to = [x, z, sp, r]; });
+const floorY = (x, z) => Math.abs(x) < 4.2 && Math.abs(z) < 2.9 ? .25 : 0;   // the house platform
+const _R = new THREE.Vector3();
+function stepCast(cast, dt) {
+  for (const a of cast) if (a.to) {
+    const [tx, tz, sp, res] = a.to, dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
+    if (d < .03) { a.to = null; res(); } else { const st = Math.min(d, sp * dt); a.x += dx / d * st; a.z += dz / d * st; a.dx = dx; a.dz = dz; a.walk += dt; }
+  }
+}
+function aimStage() {
+  const [cp, cl, fov] = stage.cam; camera.position.set(...cp); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...cl);
+  camera.updateMatrixWorld(); _R.setFromMatrixColumn(camera.matrixWorld, 0);   // screen-right, to turn sprites
+}
+const talking = who => stage.talker === who && Math.floor(clock * 7) % 2 === 0;
+function showCast(cast, y = () => 0) {
+  for (const a of cast) {
+    a.c.root.visible = a.on; if (!a.on) continue;
+    a.c.root.position.set(a.x, y(a.x, a.z), a.z);
+    const fx = a.to ? a.dx : a.face ? a.face[0] - a.x : 1, fz = a.to ? a.dz : a.face ? a.face[1] - a.z : 0;
+    a.c.frame(a.to ? 'w' + (Math.floor(a.walk * 7) % 4) : a === A.env && talking('ENVOY') ? 'call' : a.frame);
+    a.c.face(camera, fx * _R.x + fz * _R.z < 0);
+  }
+}
+function focusStage() {
+  const subj = stage.subj ? new THREE.Vector3(...stage.subj()) : null;
+  if (subj) post.dof.focus = camera.position.distanceTo(subj);
+  return subj ? { subj } : { tiltC: .5 };
+}
+function drawStage(dt) {
+  const cast = [A.env, A.mom, ...A.folk];
+  stepCast(cast, dt);
+  frame(house, bar(5) + 1 + clock % 9, SHOTS[1], () => {
+    aimStage();
+    const boy = house.boy; boy.root.position.set(.9, .26, .5);
+    boy.frame(stage.boy === 'sit' && talking('GIÓNG') ? 'talk' : stage.boy);
+    boy.face(camera, false, stage.boy === 'sit' ? .25 : 1.15);
+    house.mom.root.visible = !A.mom.on; house.mom.frame(stage.kneel); house.mom.face(camera, stage.kneel === 'turn');
+    showCast(cast, floorY);
+    if (A.env.on) {   // the envoy's torch goes where he goes
+      const tp = new THREE.Vector3(A.env.x + .3, 1.7, A.env.z + .2); house.tHalo.position.copy(tp); house.tHalo.visible = true;
+      house.torch.position.copy(tp).add(new THREE.Vector3(.35, 0, .35)); house.torch.intensity = 4;
+    }
+    return focusStage();
+  });
+  ov.clearRect(0, 0, W, H);
+}
+
+// the next dusk, in the village (village.js, before its first cooking fire): the mother asks the neighbours for help
+const vMom = makeChar('woman'), vFolk = ['villager3', 'villager2', 'villager', 'villager3', 'villager'].map(k => makeChar(k));
+[vMom, ...vFolk].forEach(c => { c.root.visible = false; village.scene.add(c.root); });
+const VA = { mom: actor(vMom), folk: vFolk.map(c => actor(c, { frame: 'watch' })) };   // folk[0] is Old Phúc, folk[1] Mrs. Hoa
+const vp = (x, z, y) => { const [wx, wz] = village.at(x, z); return y == null ? [wx, wz] : [wx, y, wz]; };   // village plan → world
+const place = (a, x, z, o = {}) => { const [wx, wz] = vp(x, z); Object.assign(a, { on: true, x: wx, z: wz, to: null, ...o }); };
+function drawVillage(dt) {
+  const cast = [VA.mom, ...VA.folk];
+  stepCast(cast, dt);
+  frame(village, bar(15) + .3, SHOTS[3], () => {
+    aimStage(); faceAll(village.scene, camera);
+    village.walkers.forEach(w => w.c.root.visible = false);   // the film's rice-bearers come later
+    village.boy.frame(talking('GIÓNG') ? 'talk' : 'sit'); village.boy.face(camera, false, .2);
+    showCast(cast);
+    post.dof.aper = 160 * K;   // the film's overhead miniature blur is too strong this close
+    return focusStage();
+  });
+  ov.clearRect(0, 0, W, H);
+}
+
+async function motherAsks() {
+  scripted = true; await fade(1, 700);
+  play = drawVillage; stage.talker = null;
+  [momW, ...folk].forEach(c => c.root.visible = false); house.mom.root.visible = true;   // the house set, back as the film left it
+  for (const a of [A.env, A.mom, ...A.folk]) { a.on = false; a.to = null; }
+  Object.assign(stage, { boy: 'lieOpen', kneel: 'kneel' });
+
+  // 1 · the lane by Gióng's yard gate: she goes out to the neighbours
+  place(VA.mom, -9.3, 4.5, { frame: 'idle', face: vp(-15, 4.6) });
+  const spots = [[-15.6, 3.4], [-14.4, 2.6], [-16.9, 4.0], [-14.6, 7.4], [-17.4, 3.0]];   // off the camera's line to her
+  VA.folk.forEach((f, i) => place(f, ...spots[i], { frame: 'watch', face: vp(-12.6, 4.6) }));
+  stage.cam = [vp(-20.2, 8.4, 3.2), vp(-13.8, 4.4, 1), 38]; stage.subj = () => [VA.mom.x, 1, VA.mom.z];
+  playMix(bar(6), bar(8), true); fade(0, 700);
+  await walkTo(VA.mom, ...vp(-12.6, 4.6), 1.4);
+  VA.mom.face = vp(-15.6, 3.4);
+  await line('MOTHER', 'Neighbours! Please, I need your help.', 2.8);
+  await line('OLD PHÚC', 'Gióng’s mother? What’s the matter, dear?');
+  VA.mom.frame = 'look';
+  await line('MOTHER', 'Ever since the envoy came, my boy won’t stop eating. Pot after pot… the rice jar is empty.');
+  await line('MRS. HOA', 'Your Gióng? The little one who never even sat up?');
+  VA.mom.frame = 'idle';
+  await line('MOTHER', 'He sits up now. He talks! He says he’ll fight the invaders for the King. For all of us.');
+  VA.mom.frame = 'reach';
+  await line('MOTHER', 'I can’t feed him on my own. Please, come and see him.');
+  say(null); VA.mom.frame = 'idle';
+  await walkTo(VA.mom, ...vp(-10.4, 4.5), 1.4);
+  await fade(1, 600);
+
+  // 2 · the yard: they see him for themselves
+  place(VA.mom, -1.2, 5.4, { frame: 'idle', face: vp(-2, 8) });   // beside him, not behind him
+  const ring = [[-6.6, 10.4], [-7.4, 8.4], [-5.2, 12], [-8.2, 10.6], [-7.6, 12.4]];
+  VA.folk.forEach((f, i) => place(f, ...ring[i], { frame: 'watch', face: vp(-2, 8) }));
+  stage.cam = [vp(3.4, 12.2, 3), vp(-4.2, 8.6, .9), 40]; stage.subj = () => [0, .9, 0];   // the boy sits at the set's origin
+  await fade(0, 600);
+  await line('GIÓNG', 'Mother, I’m still hungry!', 2.4);
+  await line('MRS. HOA', 'Heavens… look at the size of him!');
+  stage.subj = () => [VA.folk[0].x, 1.2, VA.folk[0].z];
+  await line('OLD PHÚC', 'Heaven has sent us this child. If he will fight for Văn Lang, Phù Đổng will feed him.');
+  VA.folk[0].frame = 'cheer';
+  await line('OLD PHÚC', 'Every house, light your fire! Bring all the rice you have!');
+  VA.folk.forEach(f => f.frame = 'cheer'); VA.mom.frame = 'look';
+  await wait(1.4); say(null); scripted = false;
+
+  // then the film: chapter II, the village cooking for him
+  toCut(SHOTS[3].a, SHOTS[3].b, theEnd, () => {
+    play = null; [vMom, ...vFolk].forEach(c => c.root.visible = false);
+    for (const a of [VA.mom, ...VA.folk]) { a.on = false; a.to = null; }
+  });
+}
+
+async function envoyNight() {
+  play = null; scripted = true; hint(''); keysLine(''); document.exitPointerLock();
+  await fade(1, 600); guide.visible = false; fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls();
+  house.boy.root.scale.setScalar(1); play = drawStage;
+
+  // 1 · the village lane: the envoy comes through the gate, the neighbours come out, the gong, the King's call
+  Object.assign(A.env, { on: true, x: -27.5, z: 4.6, frame: 'call', face: [-14, 8] });
+  A.folk.forEach((f, i) => Object.assign(f, { on: true, x: [-13.2, -17.8, -19.6, -14.8, -21.2][i], z: [2.3, 7.2, 2.6, 7.6, 7.4][i], face: [-16, 4.6] }));
+  stage.cam = [[-12.6, 2.7, 8.4], [-19, 1.4, 4.4], 38]; stage.subj = () => [A.env.x, 1.2, A.env.z];
+  playMix(T.gong - 4.2, T.gong + 7);   // the film's quiet bar, then its gong as he stops
+  fade(0, 700); await walkTo(A.env, -16, 4.6, 2.9);
+  await wait(.5);
+  await line('ENVOY', 'Invaders come! The King seeks a hero!', 3.6);
+  await line('ENVOY', 'Is there anyone in Phù Đổng who will answer the King’s call?', 4);
+  say(null); await fade(1, 600);
+
+  // 2 · inside: the boy hears it. Call the envoy in, refuse, or ask
+  A.folk.forEach(f => f.on = false); A.env.on = false;
+  stage.cam = [[3.6, 3.4, 5.8], [-.5, .5, .4], 32]; stage.subj = () => [.9, .6, .5]; stage.boy = 'lieOpen'; stage.kneel = 'turn';
+  playMix(bar(6), bar(8), true); await fade(0, 700);
+  await line('ENVOY', '(far off) …who will answer the King’s call?', 3);
+  await line('MOTHER', 'The King’s envoy… and my poor son cannot even sit up.');
+  let spoke = false;
+  for (;;) {
+    const c = await choose(['Mother, call the envoy in.', 'Refuse. (Shake your head and stay still.)', 'Mother… who is shouting outside?'], [1]);
+    if (c === 0) break;
+    if (c === 2) {
+      await line('GIÓNG', 'Mother… who is shouting outside?');
+      if (!spoke) { stage.kneel = 'kneelUp'; await line('MOTHER', 'You… you spoke! Oh, my baby, you spoke!'); spoke = true; }
+      await line('MOTHER', 'That’s the King’s messenger, sweetheart. Bad men are coming, and nobody dares to answer him.');
+    }
+  }
+  stage.boy = 'sit'; await wait(.5);
+  await line('GIÓNG', 'Mother, call the envoy in.');
+  stage.kneel = 'kneelUp';
+  await line('MOTHER', spoke ? 'Call him in? Oh, you funny little thing… alright, alright, I’ll go get him.' : 'You… you spoke! Oh, my darling boy! …Alright, alright, I’ll go get him.');
+  say(null); await fade(1, 600);
+
+  // 3 · the yard: she goes out and calls him; he comes through the yard gate to the door
+  stage.cam = [[5.6, 4.2, 11], [-5.8, .8, 2.8], 40]; stage.subj = () => [A.mom.x, 1, A.mom.z];
+  Object.assign(A.mom, { on: true, x: -1.6, z: .9, frame: 'idle', face: [-9, 3] });
+  Object.assign(A.env, { on: true, x: -14, z: 4.6, frame: 'idle', face: [-5, 1] });
+  await fade(0, 600);
+  await walkTo(A.mom, -3.6, .6, 1.4); await walkTo(A.mom, -6.4, 1.9, 1.4);
+  A.mom.frame = 'reach';
+  await line('MOTHER', 'Sir! Please, come to our house. My son is asking for you!', 3.4);
+  A.mom.frame = 'idle'; stage.subj = () => [A.env.x, 1.2, A.env.z];
+  const envIn = walkTo(A.env, -9.6, 4.6, 1.9).then(() => walkTo(A.env, -5.1, .7, 1.9)).then(() => walkTo(A.env, -3.4, .6, 1.2));   // one step inside
+  await wait(1.2); await walkTo(A.mom, -3.6, .6, 1.4); await walkTo(A.mom, -1.6, .9, 1.4); A.mom.on = false;
+  await envIn; Object.assign(A.env, { face: [.9, .5], frame: 'idle' });
+  say(null); await fade(1, 500);
+
+  // 4 · the boy and the envoy, face to face
+  stage.cam = [[-1.25, 2.4, 8.8], [-1.25, 1.35, .55], 40]; stage.subj = () => [-1.25, .8, .55];   // centred between the envoy (x -3.4) and the boy (x .9)
+  await fade(0, 600);
+  await line('ENVOY', 'Child… was it you who sent for me? You are only three years old!');
+  for (;;) {
+    const c = await choose(['Go back to the King. Tell him to forge me an iron horse, iron armour and an iron staff.', 'I heard the King’s call. I will answer it.', 'How strong are the invaders?']);
+    if (c === 0) break;
+    if (c === 1) { await line('GIÓNG', 'I heard the King’s call. I will answer it.'); await line('ENVOY', 'You? A child who has never walked? …And yet your eyes burn like a soldier’s.'); }
+    if (c === 2) { await line('GIÓNG', 'How strong are the invaders?'); await line('ENVOY', 'The Ân army burns every village in its path. Our soldiers cannot hold them back.'); }
+  }
+  await line('GIÓNG', 'Go back to the King. Tell him to forge me an iron horse, iron armour and an iron staff.');
+  await line('GIÓNG', 'With them, I will drive the invaders from our land.');
+  A.env.frame = 'bow';
+  await line('ENVOY', 'An iron horse… I will ride to the King tonight!');
+  await line('MOTHER', 'Heaven protect us… my little son.');
+  say(null); scripted = false;
+  motherAsks();
+}
+
+// cutscene: the film from a to b, then the next act
+const ALL_BLOCKERS = () => [...HUT_BLOCK, ...WALL_BLOCK].flatMap(b => b.objs);
+async function toCut(a, b, next, before) {
+  await fade(1, 500); guide.visible = false; ov.clearRect(0, 0, W, H); interact = null; say(null); $('talk').textContent = '';
+  fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); before?.();
+  cut = { a, b, t0: AC.currentTime, skip: false }; playMix(a, b); keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
+  fade(0, 500);
+  cut.done = async () => { cut = null; stopMix(); await fade(1, 500); ov.clearRect(0, 0, W, H); keysLine(''); $('keys').style.textAlign = ''; clock = 0; next(); fade(0, 700); };
+}
+async function theEnd() { hint(''); stopMix(1); $('end').style.display = 'flex'; await fade(0, 800); setTimeout(menu, 5000); }
+
+function menu() {
+  play = null; interact = null; document.exitPointerLock(); $('end').style.display = 'none'; $('menu').style.display = 'flex'; hint(''); keysLine(''); fade(0, 800);
+  const Wm = field.W;
+  play = () => frame(field, clock, SHOTS[0], () => {
+    guide.visible = false;
+    Wm.root.position.set(START[0], 0, START[1]); Wm.frame(Math.floor(clock * 1.2) % 2 ? 'idle' : 'idle1');
+    const a = clock * .05; camera.position.set(Math.sin(a) * 34, 16, Math.cos(a) * 34 - 12); camera.fov = 34; camera.updateProjectionMatrix(); camera.lookAt(0, 0, -14);
+    Wm.face(camera); drawNpcs(FAR_AWAY); return { tiltC: .5 };
+  }, true);
+}
+// settings page: from the menu, or P during play (the game pauses behind it)
+function segRow(id, opts, get, set) {
+  const box = $(id), sync = () => [...box.children].forEach(b => b.setAttribute('aria-pressed', b.textContent === get()));
+  for (const k of opts) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { set(k); sync(); }; box.appendChild(b); }
+  sync();
+}
+segRow('dist', Object.keys(DIST), () => dist, k => { dist = k; try { localStorage.setItem('tg.dist', k); } catch {} });
+segRow('aa', Object.keys(AA), () => aa, k => { if (k === aa) return; aa = k; try { localStorage.setItem('tg.aa', k); } catch {} buildPost(); });
+function settings(open) {
+  paused = open; $('settings').style.display = open ? 'flex' : 'none';
+  if (open) { document.exitPointerLock(); for (const k in keys) keys[k] = false; $('closeSettings').focus(); }
+  else if ($('menu').style.display === 'none') lock(); else $('openSettings').focus();
+}
+$('openSettings').onclick = () => settings(true);
+$('closeSettings').onclick = () => settings(false);
+addEventListener('keydown', e => { if (e.code === 'Escape' && paused) settings(false); });
+$('start').onclick = async () => {
+  AC.resume(); lock(); await fade(1, 500); $('menu').style.display = 'none'; clock = 0; act1(); fade(0, 800);
+};
+
+let last = performance.now();
+function loop(now) {
+  const dt = paused ? 0 : Math.min(.05, Math.max(0, now - last) / 1000); last = now; clock += dt;
+  for (let i = waits.length; i--;) if (clock >= waits[i].t) waits.splice(i, 1)[0].r();
+  if (cut) {
+    const t = cut.a + (AC.currentTime - cut.t0);
+    if (cut.skip || t >= cut.b) { const d = cut.done; cut.done = null; d?.(); }
+    else filmFrame(t);
+  } else play?.(dt);
+  requestAnimationFrame(loop);
+}
+menu(); requestAnimationFrame(loop);
+// for automated checks: jump to a state
+window.GAME = { act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };

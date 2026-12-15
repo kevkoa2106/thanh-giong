@@ -1,0 +1,15 @@
+Thánh Gióng — third-party assets
+
+Fonts
+- Cormorant Garamond (Christian Thalmann, Catharsis Fonts) — SIL Open Font License 1.1 — fonts.google.com — license: fonts/OFL-CormorantGaramond.txt
+- Cormorant SC (Christian Thalmann, Catharsis Fonts) — SIL Open Font License 1.1 — fonts.google.com (same family and license)
+
+Code
+- three.js r170 (MIT) — rendering
+- Lemo-Opuscar library (github.com/lemomo-ai/lemo-opuscar): render tools, pixel/post engine modules copied into this folder (px.js, kit.js, fx.js, post_ts.js) under the library's license
+
+Music and sound
+- Score, ambience and foley synthesized in code for this film (mix.py); no samples, no recordings.
+
+Story
+- Thánh Gióng is a traditional Vietnamese legend (public domain); this retelling, its characters' designs and all images were made for this film.
