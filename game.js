@@ -1,16 +1,16 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797349724';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797349724';
-import { buildField } from './field.js?v=1797349724';
-import { buildHouse } from './house.js?v=1797349724';
-import { buildVillage } from './village.js?v=1797349724';
-import { buildBattle } from './battle.js?v=1797349724';
-import { buildSummit, hAt, MT } from './summit.js?v=1797349724';
-import { drawOverlay, overlayReady } from './ui.js?v=1797349724';
-import { K, faceAll, bamboo } from './common.js?v=1797349724';
-import { makeChar } from './chars.js?v=1797349724';
+import { makePost } from './post_ts.js?v=1797350020';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797350020';
+import { buildField } from './field.js?v=1797350020';
+import { buildHouse } from './house.js?v=1797350020';
+import { buildVillage } from './village.js?v=1797350020';
+import { buildBattle } from './battle.js?v=1797350020';
+import { buildSummit, hAt, MT } from './summit.js?v=1797350020';
+import { drawOverlay, overlayReady } from './ui.js?v=1797350020';
+import { K, faceAll, bamboo } from './common.js?v=1797350020';
+import { makeChar } from './chars.js?v=1797350020';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -51,7 +51,7 @@ function frame(S, t, shot, after, distBlur = false) {
   V.fade.value = 1; post.bloom.strength = .55; post.bloom.radius = .75; post.bloom.threshold = .85; renderer.toneMappingExposure = 1.15;
   V.warm.value = .1; V.sat.value = 1.05; V.amt.value = .62; V.contrast.value = .2;
   let r = S.update(t, shot, camera, post, renderer);
-  if (after) r = after();                        // gameplay: move the camera and player after the film's update
+  if (after) r = after(r);                       // gameplay: move the camera and player after the film's update
   let tc = r?.tiltC ?? .45;
   if (r?.tiltC == null && r?.subj) { camera.updateMatrixWorld(); _v.copy(r.subj).project(camera); tc = Math.min(.8, Math.max(.2, _v.y * .5 + .5)); }
   post.dof.tiltAmt = 17 * K; post.dof.tiltC = tc; post.dof.tiltW = .075; post.dof.tiltF = .3;
@@ -61,7 +61,17 @@ function frame(S, t, shot, after, distBlur = false) {
   if (after && !cut && dist !== 'Max') fog.density = Math.max(d0, 1.9 / DIST[dist].far);
   post.composer.render(); fog.density = d0;
 }
-const filmFrame = t => { const shot = shotAt(t); frame(setOf(shot.id), t, shot); drawOverlay(t); };
+const filmFrame = t => {
+  const shot = shotAt(t), moved = shot.id === 'field' && printHidden;   // the footprint shot, played where the game hid the print
+  frame(setOf(shot.id), t, shot, moved ? r => {
+    const d = new THREE.Vector3(PRINT.x - PRINT_FILM.x, 0, PRINT.z - PRINT_FILM.z);
+    camera.position.add(d); field.W.root.position.add(d); field.L.fill.position.add(d); field.L.key.position.add(d); field.L.key.target.position.copy(d);
+    const cx = camera.position.x - PRINT.x, cz = camera.position.z - PRINT.z, cl = Math.hypot(cx, cz);
+    for (const b of THICKET) { const bx = b.position.x - PRINT.x, bz = b.position.z - PRINT.z; b.visible = (bx * cx + bz * cz) / (Math.hypot(bx, bz) * cl) < .35; }   // cut away the stems in front
+    return r?.subj ? { ...r, subj: r.subj.clone().add(d) } : r;
+  } : undefined);
+  drawOverlay(t);
+};
 
 // —— audio: slices of the film's mix ——
 const AC = new AudioContext();
@@ -197,13 +207,15 @@ const toField = field.village.at;
 const HUT_BLOCK = field.village.huts.map(h => ({ hit: (px, pz, yy) => yy < 4.6 && Math.hypot(px - h.x, pz - h.z) < h.r + .2, objs: [h.obj] }));
 const fieldSolids = [...field.village.circles, ...field.bams.slice(field.village.bams.length).map(b => [b.position.x, b.position.z, .45])];
 // the footprint, hidden for play in the paddy's far corner (on the left as she comes out of the gate), inside a bamboo
-// thicket that opens only on the far side; the film's shots put it back in the middle of the field
+// thicket that opens only on the far side, where the film's woman comes from; the footprint cutscene is the film's shot moved here
 const PRINT_FILM = new THREE.Vector3(-.6, 0, 3.9), PRINT = new THREE.Vector3(24, 0, 13);   // where she steps: in the film, in play
-const THICKET = [...Array(14)].map((_, i) => i / 14 * Math.PI * 2).filter(a => Math.abs(a - Math.PI / 2) > .5).map((a, i) => {
+const GAP = Math.atan2(6.8 - 3.9, -6.5 + .6);   // the film's walk into the print (field.js): she comes in from there
+const THICKET = [...Array(14)].map((_, i) => i / 14 * Math.PI * 2).filter(a => Math.abs(Math.atan2(Math.sin(a - GAP), Math.cos(a - GAP))) > .5).map((a, i) => {
   const b = bamboo(PRINT.x + Math.cos(a) * 4.6, PRINT.z + Math.sin(a) * 4.6, 1.2 + (i % 3) * .1, false, 40 + i);
   b.visible = false; field.scene.add(b); fieldSolids.push([b.position.x, b.position.z, 1.25]); return b;   // 1.25: stems ~2 apart overlap, no squeezing through
 });
-const hidePrint = on => { field.fp.position.set(on ? PRINT.x - PRINT_FILM.x : 0, .02, on ? PRINT.z - PRINT_FILM.z : 0); THICKET.forEach(b => b.visible = on); };
+let printHidden = false;
+const hidePrint = on => { printHidden = on; field.fp.position.set(on ? PRINT.x - PRINT_FILM.x : 0, .02, on ? PRINT.z - PRINT_FILM.z : 0); THICKET.forEach(b => b.visible = on); field.L.key.target.position.set(0, 0, 0); };
 // villagers: walk their paths, stop and turn to her when she is near; Tâm knows about the footprint
 // positions are plan coordinates (villageplan.js), placed with the field set's transform
 const NPCS = [
@@ -679,7 +691,7 @@ function summitAct(atTop = false) {
         chase(p, 17, 4, p.y, [], dt);
         const gy = hAt(camera.position.x, camera.position.z) + 2;   // never under the hillside behind him
         if (camera.position.y < gy) { camera.position.y = gy; camera.lookAt(p.x, p.y + 4, p.z); }
-        summit.L.hemi.intensity = 1.9; summit.L.key.intensity = 2.6; renderer.toneMappingExposure = 1.35;   // the low sun leaves the slopes too dark to read
+        summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5;   // the low sun leaves the slopes too dark to read
         const R = summit.rider; R.root.position.copy(p); R.root.scale.setScalar(summit.S);
         R.frame(moving ? 'gs' + (Math.floor(walk * 9) % 4) : 'stand'); R.face(camera, o.flip);
         if (!close) drawGuide(summit.scene, p, to, hAt, 1.6, clock, 4.5); else guide.visible = false;
@@ -696,7 +708,7 @@ const ALL_BLOCKERS = () => [...HUT_BLOCK, ...WALL_BLOCK].flatMap(b => b.objs);
 async function toCut(a, b, next, before) {
   await fade(1, 500); guide.visible = false; ov.clearRect(0, 0, W, H); interact = null; say(null); $('talk').textContent = '';
   fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); before?.();
-  attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none'; hidePrint(false);
+  attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none'; hidePrint(a < SHOTS[1].a);   // the opening cutscene stays at the hidden print
   cut = { a, b, t0: AC.currentTime, skip: false }; playMix(a, b); keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
   fade(0, 500);
   cut.done = async () => { cut = null; stopMix(); await fade(1, 500); ov.clearRect(0, 0, W, H); keysLine(''); $('keys').style.textAlign = ''; clock = 0; next(); fade(0, 700); };

@@ -1,12 +1,12 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow } from './px.js?v=1797349724';
-import { mesh, ridge } from './kit.js?v=1797349724';
-import { sky, stars, particles } from './fx.js?v=1797349724';
-import { makeChar } from './chars.js?v=1797349724';
-import { K, tree, faceAll, rig } from './common.js?v=1797349724';
-import { T, SHOTS } from './story.js?v=1797349724';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797349724';
+import { PX, PPM, ramp, fbm, h2, texOf, glow } from './px.js?v=1797350020';
+import { mesh, ridge } from './kit.js?v=1797350020';
+import { sky, stars, particles } from './fx.js?v=1797350020';
+import { makeChar } from './chars.js?v=1797350020';
+import { K, tree, faceAll, rig } from './common.js?v=1797350020';
+import { T, SHOTS } from './story.js?v=1797350020';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797350020';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -92,8 +92,8 @@ export function buildSummit() {
     const t = tree('pine', x, z, 1.2 + Rn() * .6, pines.length); t.position.y = y; scene.add(t); pines.push([x, z, .8]);
   }
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.y = -70;   // a cloud layer half-way down: ride up through it scene.add(sea);
-  const r1 = ridge(700, 50, '#5a3a62', 8, { f: .008 }); r1.position.set(0, -150, -900); scene.add(r1);
-  const r2 = ridge(700, 40, '#4a3058', 12, { f: .01 }); r2.position.set(0, -150, 900); r2.rotation.y = Math.PI; scene.add(r2);
+  const r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 });   // far hills, wide enough to fill the view from the summit r1.position.set(0, -150, -900); scene.add(r1);
+  const r2 = ridge(4000, 40, '#4a3058', 12, { f: .05, ppm: .6 }); r2.position.set(0, -150, 900); r2.rotation.y = Math.PI; scene.add(r2);
   scene.add(tree('pine', -3.4, -2.2, 1.5, 5));
   const arm = makeChar('armour', { blob: false }); arm.root.scale.setScalar(3); scene.add(arm.root); arm.frame('hung');
   const rider = makeChar('rider', { track: 1 }); scene.add(rider.root);
@@ -107,7 +107,7 @@ export function buildSummit() {
     const lt = t - sh.a, dusk = ss(seg(lt, 2, 11));
     SK.u.top.value.set('#2a2c68').lerp(new THREE.Color('#0c0e2a'), dusk); SK.u.mid.value.set('#b05a78').lerp(new THREE.Color('#3a2a58'), dusk); SK.u.hor.value.set('#ffb07a').lerp(new THREE.Color('#b0606a'), dusk);
     ST.material.uniforms.k.value = dusk; ST.material.uniforms.t.value = t;
-    L.key.intensity = lerp(2.0, .7, dusk); L.hemi.intensity = lerp(1.1, .7, dusk); scene.fog.color.set('#8a5a70').lerp(new THREE.Color('#2a2440'), dusk);
+    L.key.intensity = lerp(2.6, 1.0, dusk); L.hemi.intensity = lerp(1.5, 1.0, dusk); scene.fog.color.set('#8a5a70').lerp(new THREE.Color('#2a2440'), dusk);
     // orbit half-way round, then tilt up after the rising light
     const p = riderAt(t), up = ss(seg(t, T.rise, sh.b)), a = lerp(-.7, 1.0, ss(seg(lt, 0, 9))), R = lerp(24, 30, up);
     cam.position.set(Math.sin(a) * R, lerp(7, 4, up), Math.cos(a) * R); cam.fov = lerp(34, 40, up); cam.updateProjectionMatrix();
@@ -125,7 +125,7 @@ export function buildSummit() {
     faceAll(scene, cam);
     const subj = p.clone().add(new THREE.Vector3(0, 3, 0));
     post.dof.focus = cam.position.distanceTo(subj); post.dof.aper = 300 * K; post.dof.maxCoc = 20 * K;
-    post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.15;
+    post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.3;
     return { subj };
   }
   return { scene, update, rider, S, pines, L };   // used by the game
