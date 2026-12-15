@@ -23,6 +23,25 @@ You start as the old woman in Phù Đổng village and find the giant footprint 
 
 Made for a desktop browser with WebGL 2 and a keyboard and mouse; tested in Chromium.
 
+## Debug links
+
+Open the game with `?debug` to get the jump list straight away, or with `?part=<name>` to start at one part (click or press a key to begin), for example https://kevkoa2106.github.io/thanh-giong/?part=battle.
+
+| `?part=` | Part |
+|---|---|
+| `village` | Stage 1: the village |
+| `footprint` | Cutscene: the footprint |
+| `baby` | Stage 2: the baby |
+| `envoy` | The envoy at night |
+| `mother` | The mother asks the village |
+| `feeding` | Cutscene: the feeding, the iron horse |
+| `battle` | Battle: the iron staff |
+| `staff-breaks` | Cutscene: the staff breaks |
+| `bamboo` | Battle: the bamboo |
+| `climb` | Sóc Sơn: the climb |
+| `summit` | Sóc Sơn: the summit |
+| `ending` | Ending |
+
 ## Run it locally
 
 Browsers won't load the game's modules from a `file://` page, so serve the folder:

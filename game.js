@@ -706,19 +706,19 @@ function menu() {
 }
 // debug: ` opens a list of every part of the game; pick one to go straight there
 // shortcut: a scene that was mid-fade when you jump may still run its next step; jump again if one looks off
-const PARTS = [
-  ['Stage 1: the village', act1],
-  ['Cutscene: the footprint', () => toCut(T.step - .8, SHOTS[1].b, act2)],
-  ['Stage 2: the baby', act2],
-  ['The envoy at night', envoyNight],
-  ['The mother asks the village', motherAsks],
-  ['Cutscene: the feeding, the iron horse', () => toCut(SHOTS[3].a, SHOTS[5].a, () => battleAct(0))],
-  ['Battle: the iron staff', () => { foes = []; battleAct(0); }],
-  ['Cutscene: the staff breaks', () => { foes = []; toCut(BAM.a, T.rip + 1.2, () => battleAct(1)); }],
-  ['Battle: the bamboo', () => { foes = []; battleAct(1); }],
-  ['Sóc Sơn: the climb', () => summitAct()],
-  ['Sóc Sơn: the summit', () => summitAct(true)],
-  ['Ending', () => toCut(bar(30) - .1, DUR, theEnd)],
+const PARTS = [   // [name, start, link: game.html?part=<link>]
+  ['Stage 1: the village', act1, 'village'],
+  ['Cutscene: the footprint', () => toCut(T.step - .8, SHOTS[1].b, act2), 'footprint'],
+  ['Stage 2: the baby', act2, 'baby'],
+  ['The envoy at night', envoyNight, 'envoy'],
+  ['The mother asks the village', motherAsks, 'mother'],
+  ['Cutscene: the feeding, the iron horse', () => toCut(SHOTS[3].a, SHOTS[5].a, () => battleAct(0)), 'feeding'],
+  ['Battle: the iron staff', () => { foes = []; battleAct(0); }, 'battle'],
+  ['Cutscene: the staff breaks', () => { foes = []; toCut(BAM.a, T.rip + 1.2, () => battleAct(1)); }, 'staff-breaks'],
+  ['Battle: the bamboo', () => { foes = []; battleAct(1); }, 'bamboo'],
+  ['Sóc Sơn: the climb', () => summitAct(), 'climb'],
+  ['Sóc Sơn: the summit', () => summitAct(true), 'summit'],
+  ['Ending', () => toCut(bar(30) - .1, DUR, theEnd), 'ending'],
 ];
 function debug(open) {
   paused = open; $('debug').style.display = open ? 'flex' : 'none';
@@ -733,7 +733,7 @@ function jump(fn) {
   Object.assign(stage, { boy: 'lieOpen', kneel: 'kneel', talker: null });
   AC.resume(); clock = 0; fade(0, 300); fn();
 }
-for (const [name, fn] of PARTS) { const b = document.createElement('button'); b.textContent = name; b.onclick = e => { e.stopPropagation(); jump(fn); }; $('dbgList').appendChild(b); }
+for (const [name, fn, link] of PARTS) { const b = document.createElement('button'); b.textContent = name; b.title = '?part=' + link; b.onclick = e => { e.stopPropagation(); jump(fn); }; $('dbgList').appendChild(b); }
 
 // settings page: from the menu, or P during play (the game pauses behind it)
 function segRow(id, opts, get, set) {
@@ -770,5 +770,15 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 menu(); requestAnimationFrame(loop);
+// debug links: ?debug opens the jump list; ?part=<link> (see PARTS) starts there once you click or press a key,
+// since the browser holds back sound, and the cutscenes' clock, until then
+{
+  const q = new URLSearchParams(location.search), part = PARTS.find(p => p[2] === q.get('part'));
+  if (part) {
+    $('menu').style.display = 'none'; hint(`Click or press a key to start: ${part[0]}`);
+    let started = false; const go = () => { if (started) return; started = true; jump(part[1]); };
+    addEventListener('pointerdown', go); addEventListener('keydown', go);
+  } else if (q.has('debug')) debug(true);
+}
 // for automated checks: jump to a state
 window.GAME = { act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
