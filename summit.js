@@ -1,22 +1,30 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow } from './px.js?v=1797350020';
-import { mesh, ridge } from './kit.js?v=1797350020';
-import { sky, stars, particles } from './fx.js?v=1797350020';
-import { makeChar } from './chars.js?v=1797350020';
-import { K, tree, faceAll, rig } from './common.js?v=1797350020';
-import { T, SHOTS } from './story.js?v=1797350020';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797350020';
+import { PX, PPM, ramp, fbm, h2, texOf, glow } from './px.js?v=1797350315';
+import { mesh, ridge } from './kit.js?v=1797350315';
+import { sky, stars, particles } from './fx.js?v=1797350315';
+import { makeChar } from './chars.js?v=1797350315';
+import { K, tree, faceAll, rig } from './common.js?v=1797350315';
+import { T, SHOTS } from './story.js?v=1797350315';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797350315';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
   P.fill((x, y) => { const n = fbm(x * .05, y * .05, 4, 5); return n < .42 ? null : R((n - .42) * 2.4, x, y); });
-  const t = texOf(P.done()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t;
+  const t = texOf(P.done()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(80, 80); return t;
 }
 
 // Sóc Sơn: the summit is a flat top of radius 7 at y = 0; slopes fall about 160 units to a plain at radius MT.R0.
 // Three bands of cliff ring the mountain, each with one gentle break (gap: its angle), so the way up zig-zags.
 export const MT = { H: 120, R0: 330, Rmax: 470, bands: [[.74, 14, 1.6], [.48, 14, .5], [.22, 14, 1.5]] };   // bands: [where (0 top → 1 foot), drop, gap angle]
+// the guide's way up (the game): below each break in the cliffs, then through it, outer band first; START is where the climb begins
+export const WAY = MT.bands.flatMap(([bu, , a]) => { const rc = 7 + bu * (MT.R0 - 7); return [18, -10].map(d => ({ rc, x: Math.cos(a) * (rc + d), z: Math.sin(a) * (rc + d) })); });
+export const START = [Math.cos(1.2) * 345, Math.sin(1.2) * 345];
+const ROUTE = [{ x: START[0], z: START[1] }, ...WAY, { x: -3.4, z: -2.2 }];
+const nearRoute = (x, z, w) => ROUTE.slice(1).some((b, i) => {   // within w of the route's straight legs: kept clear of trees and rocks
+  const a = ROUTE[i], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < w;
+});
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function hAt(x, z) {
   const r = Math.hypot(x, z); if (r <= 7) return 0;
@@ -33,7 +41,7 @@ export function hAt(x, z) {
 // (four times the village's tile, at the same pixel size, so the pattern does not repeat across a cliff), mipmapped for distance
 const seam = (f, x, y, w, h) => { const u = x / w, v = y / h; return f(x, y) * (1 - u) * (1 - v) + f(x - w, y) * u * (1 - v) + f(x, y - h) * (1 - u) * v + f(x - w, y - h) * u * v; };
 function terrainMat() {
-  const N = 384, G = ramp(['#26361a', '#3a5024', '#506a30', '#6a863e', '#88a250']), D = ramp(['#4e4a2a', '#686036', '#827a46']);   // dry earth: olive-brown, not red, under the sunset
+  const N = 384, G = ramp(['#26361a', '#3a5024', '#506a30', '#6a863e', '#88a250']), D = ramp(['#343a1c', '#454c24', '#585e30']);   // bare earth: dark olive, so the warm sunset can't turn it red
   const Rk = ramp(['#2e2620', '#483c32', '#635446', '#7e6c5a', '#9c8872', '#b8a68e']);
   const grass = new PX(N, N), rock = new PX(N, N);
   grass.fill((x, y) => {
@@ -85,15 +93,42 @@ export function buildSummit() {
   }
   me.geometry.setAttribute('normal', new THREE.BufferAttribute(n, 3)); me.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
   scene.add(me);
-  const pines = [], Rn = mulberry(4);
-  while (pines.length < 70) {
-    const r = 14 + Rn() * (MT.R0 - 20), a = Rn() * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a), y = hAt(x, z);
-    if (Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) > .9) continue;   // only where it is gentle
-    const t = tree('pine', x, z, 1.2 + Rn() * .6, pines.length); t.position.y = y; scene.add(t); pines.push([x, z, .8]);
+  { // the plain runs on to the horizon, so the far hills stand on ground
+    const ring = new THREE.RingGeometry(R - 8, 3000, 96, 1).rotateX(-Math.PI / 2).toNonIndexed(), cnt = ring.attributes.position.count;
+    ring.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cnt * 3).fill(.85), 3));
+    const plain = mesh(ring, me.material, { cast: false }); plain.position.y = hAt(R, 0) - .05; scene.add(plain);
   }
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.y = -70;   // a cloud layer half-way down: ride up through it scene.add(sea);
-  const r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 });   // far hills, wide enough to fill the view from the summit r1.position.set(0, -150, -900); scene.add(r1);
-  const r2 = ridge(4000, 40, '#4a3058', 12, { f: .05, ppm: .6 }); r2.position.set(0, -150, 900); r2.rotation.y = Math.PI; scene.add(r2);
+  // groves of pine (banyans on the lower slopes) and boulders strewn over the slopes and below the cliffs: only where it
+  // is gentle, never on the summit; `solids` are their trunks and rocks for the game to ride round
+  const solids = [], Rn = mulberry(4), gentle = (x, z) => { const y = hAt(x, z); return Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) < .9; };
+  for (let gi = 0; gi < 90; gi++) {
+    const r0 = 20 + Rn() * (MT.R0 - 10), a0 = gi % 5 < 3 ? .1 + Rn() * 2 : Rn() * Math.PI * 2,   // most where the way up goes (angles .1-2.1)
+      n = 4 + Math.floor(Rn() * 7), low = r0 > 230;
+    for (let k = 0; k < n; k++) {
+      const r = r0 + (Rn() - .5) * 16, a = a0 + (Rn() - .5) * 16 / r0, x = r * Math.cos(a), z = r * Math.sin(a);
+      if (r < 14 || !gentle(x, z) || nearRoute(x, z, 10)) continue;
+      const kind = low && Rn() < .35 ? 'banyan' : 'pine', t = tree(kind, x, z, (kind === 'pine' ? 1.1 : .9) + Rn() * .6, solids.length % 6);   // six shared looks, not a texture per tree
+      t.position.y = hAt(x, z); scene.add(t); solids.push([x, z, kind === 'pine' ? .8 : 1.4]);
+    }
+  }
+  const rockG = new THREE.DodecahedronGeometry(1, 0), rp = rockG.attributes.position;
+  for (let i = 0; i < rp.count; i++) rp.setXYZ(i, rp.getX(i) * (1 + (Rn() - .5) * .3), rp.getY(i) * .7, rp.getZ(i) * (1 + (Rn() - .5) * .3));   // squat, uneven
+  const rockM = new THREE.MeshStandardMaterial({ color: '#8a7a68', roughness: 1, flatShading: true });
+  const rocks = new THREE.InstancedMesh(rockG, rockM, 160), q = new THREE.Object3D();
+  let ri = 0;
+  while (ri < 160) {
+    const band = MT.bands[ri % 3], below = Rn() < .5, r = below ? 7 + band[0] * (MT.R0 - 7) + 4 + Rn() * 10 : 14 + Rn() * (MT.R0 - 14);   // half of them in the scree under a cliff
+    const a = Rn() * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a);
+    if (!gentle(x, z) || nearRoute(x, z, 8)) continue;
+    const sc = .6 + Rn() * Rn() * 2.6;
+    q.position.set(x, hAt(x, z) + sc * .25, z); q.rotation.set(Rn() * .4, Rn() * 6.3, Rn() * .4); q.scale.setScalar(sc); q.updateMatrix();
+    rocks.setMatrixAt(ri++, q.matrix); if (sc > 1) solids.push([x, z, sc * .9]);
+  }
+  rocks.castShadow = rocks.receiveShadow = true; scene.add(rocks);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.y = -70; scene.add(sea);   // a cloud layer half-way down: ride up through it
+  // far hills, wide enough to fill the view from the summit
+  const r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 }); r1.position.set(0, hAt(900, 0) - 1, -900); scene.add(r1);
+  const r2 = ridge(4000, 40, '#4a3058', 12, { f: .05, ppm: .6 }); r2.position.set(0, hAt(900, 0) - 1, 900); r2.rotation.y = Math.PI; scene.add(r2);
   scene.add(tree('pine', -3.4, -2.2, 1.5, 5));
   const arm = makeChar('armour', { blob: false }); arm.root.scale.setScalar(3); scene.add(arm.root); arm.frame('hung');
   const rider = makeChar('rider', { track: 1 }); scene.add(rider.root);
@@ -128,5 +163,5 @@ export function buildSummit() {
     post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.3;
     return { subj };
   }
-  return { scene, update, rider, S, pines, L };   // used by the game
+  return { scene, update, rider, S, solids, L };   // used by the game
 }

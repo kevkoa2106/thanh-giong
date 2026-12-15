@@ -1,16 +1,16 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797350020';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797350020';
-import { buildField } from './field.js?v=1797350020';
-import { buildHouse } from './house.js?v=1797350020';
-import { buildVillage } from './village.js?v=1797350020';
-import { buildBattle } from './battle.js?v=1797350020';
-import { buildSummit, hAt, MT } from './summit.js?v=1797350020';
-import { drawOverlay, overlayReady } from './ui.js?v=1797350020';
-import { K, faceAll, bamboo } from './common.js?v=1797350020';
-import { makeChar } from './chars.js?v=1797350020';
+import { makePost } from './post_ts.js?v=1797350315';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797350315';
+import { buildField } from './field.js?v=1797350315';
+import { buildHouse } from './house.js?v=1797350315';
+import { buildVillage } from './village.js?v=1797350315';
+import { buildBattle } from './battle.js?v=1797350315';
+import { buildSummit, hAt, MT, WAY, START as CLIMB_START } from './summit.js?v=1797350315';
+import { drawOverlay, overlayReady } from './ui.js?v=1797350315';
+import { K, faceAll, bamboo } from './common.js?v=1797350315';
+import { makeChar } from './chars.js?v=1797350315';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -655,14 +655,12 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
 
 // —— Act 4 — Sóc Sơn (summit.js): ride up the mountain itself; cliffs turn you back, their breaks lead on; then the pine ——
 const PINE = new THREE.Vector3(-3.4, 0, -2.2), CLIMB = 1.25;   // CLIMB: the steepest rise per unit he can ride up (cliffs are ~7)
-// the guide's way up: below each break in the cliffs, then through it (outer band first), then the pine
-const WAY = MT.bands.flatMap(([bu, , a]) => { const rc = 7 + bu * (MT.R0 - 7); return [18, -10].map(d => ({ rc, x: Math.cos(a) * (rc + d), z: Math.sin(a) * (rc + d) })); });
 function summitAct(atTop = false) {
   attack = null; $('hud').style.display = 'none';
   fade(1, 600).then(() => {
-    const p = atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(Math.cos(1.2) * 345, 0, Math.sin(1.2) * 345), to = new THREE.Vector3();
+    const p = atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     p.y = hAt(p.x, p.z);
-    const o = { speed: 8, solids: [[PINE.x, PINE.z, 1.6], ...summit.pines], r: 1, bounds: [-460, 460, -460, 460], flip: false };
+    const o = { speed: 8, solids: [[PINE.x, PINE.z, 1.6], ...summit.solids], r: 1, bounds: [-460, 460, -460, 460], flip: false };
     let walk = 0, steep = -9, top = false, wi = atTop ? WAY.length : 0;
     yaw = Math.atan2(p.x, p.z); pitch = .35; lift = 0; clock = 0; interact = null;
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
