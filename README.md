@@ -1,10 +1,10 @@
-# Thánh Gióng — playable prologue
+# Thánh Gióng
 
 A short third-person browser game based on the Vietnamese legend of Thánh Gióng, in a 2.5D pixel-art style.
 
 **Play it:** https://kevkoa2106.github.io/thanh-giong/
 
-You start as the old woman in Phù Đổng village, find the giant footprint in the paddy, and then play as her baby. When the King's envoy comes through the village gate, you choose what the boy says. It ends as the village gathers to feed him.
+You start as the old woman in Phù Đổng village and find the giant footprint in the paddy. Then you play as her baby: when the King's envoy comes through the village gate, you choose what the boy says. The village feeds him until he is a giant. You ride the iron horse into battle, fight on with bamboo when the iron staff breaks, and climb Sóc Sơn mountain to lay down your armour.
 
 ## Controls
 
@@ -14,6 +14,8 @@ You start as the old woman in Phù Đổng village, find the giant footprint in 
 | Mouse (click to capture) | Look |
 | Shift | Run |
 | E / click | Talk, continue |
+| Click | Swing (in battle) |
+| F | Breathe fire (in battle) |
 | W / S, 1–3, Enter | Pick a line in a dialogue choice |
 | P | Settings (render distance, anti-aliasing) |
 | Enter | Skip a cutscene |
@@ -29,6 +31,10 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+## License
+
+The game's code is under the [MIT License](LICENSE). Third-party parts keep their own licences, listed below.
 
 ## Credits
 
