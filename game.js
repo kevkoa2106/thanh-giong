@@ -1,16 +1,16 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797349197';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797349197';
-import { buildField } from './field.js?v=1797349197';
-import { buildHouse } from './house.js?v=1797349197';
-import { buildVillage } from './village.js?v=1797349197';
-import { buildBattle } from './battle.js?v=1797349197';
-import { buildSummit, hAt, MT } from './summit.js?v=1797349197';
-import { drawOverlay, overlayReady } from './ui.js?v=1797349197';
-import { K, faceAll } from './common.js?v=1797349197';
-import { makeChar } from './chars.js?v=1797349197';
+import { makePost } from './post_ts.js?v=1797349724';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797349724';
+import { buildField } from './field.js?v=1797349724';
+import { buildHouse } from './house.js?v=1797349724';
+import { buildVillage } from './village.js?v=1797349724';
+import { buildBattle } from './battle.js?v=1797349724';
+import { buildSummit, hAt, MT } from './summit.js?v=1797349724';
+import { drawOverlay, overlayReady } from './ui.js?v=1797349724';
+import { K, faceAll, bamboo } from './common.js?v=1797349724';
+import { makeChar } from './chars.js?v=1797349724';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -192,15 +192,22 @@ const keysLine = s => $('keys').textContent = s;
 const fade = (o, ms = 600) => new Promise(r => { $('fade').style.transition = `opacity ${ms}ms`; $('fade').style.opacity = o; setTimeout(r, ms); });
 
 // Act 1 — the old woman in the village; the light leads to the footprint
-const PRINT = new THREE.Vector3(-.6, 0, 3.9);                       // where she steps in the film
 // the village (villageplan.js) as the field set placed it: houses are boxes; hedge, trees, posts are circles
 const toField = field.village.at;
 const HUT_BLOCK = field.village.huts.map(h => ({ hit: (px, pz, yy) => yy < 4.6 && Math.hypot(px - h.x, pz - h.z) < h.r + .2, objs: [h.obj] }));
 const fieldSolids = [...field.village.circles, ...field.bams.slice(field.village.bams.length).map(b => [b.position.x, b.position.z, .45])];
+// the footprint, hidden for play in the paddy's far corner (on the left as she comes out of the gate), inside a bamboo
+// thicket that opens only on the far side; the film's shots put it back in the middle of the field
+const PRINT_FILM = new THREE.Vector3(-.6, 0, 3.9), PRINT = new THREE.Vector3(24, 0, 13);   // where she steps: in the film, in play
+const THICKET = [...Array(14)].map((_, i) => i / 14 * Math.PI * 2).filter(a => Math.abs(a - Math.PI / 2) > .5).map((a, i) => {
+  const b = bamboo(PRINT.x + Math.cos(a) * 4.6, PRINT.z + Math.sin(a) * 4.6, 1.2 + (i % 3) * .1, false, 40 + i);
+  b.visible = false; field.scene.add(b); fieldSolids.push([b.position.x, b.position.z, 1.25]); return b;   // 1.25: stems ~2 apart overlap, no squeezing through
+});
+const hidePrint = on => { field.fp.position.set(on ? PRINT.x - PRINT_FILM.x : 0, .02, on ? PRINT.z - PRINT_FILM.z : 0); THICKET.forEach(b => b.visible = on); };
 // villagers: walk their paths, stop and turn to her when she is near; Tâm knows about the footprint
 // positions are plan coordinates (villageplan.js), placed with the field set's transform
 const NPCS = [
-  { kind: 'villager3', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'It’s just out past the village gate. Go and see it for yourself!'] },
+  { kind: 'villager3', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'It’s hidden in the bamboo thicket in the far corner of the paddy, on your left as you go out of the gate.', 'The way in is round the far side. Go and see it for yourself!'] },
   { kind: 'villager', name: 'Mrs. Hoa', path: [[-14, 3.7], [-22, 3.7]], lines: ['The rice is heavy this year. Heaven is kind to Phù Đổng.'] },
   { kind: 'villager2', name: 'Mr. Bảo', path: [[-12.3, -17], [-12.3, -3]], lines: ['Traders say invaders are gathering beyond the river…', 'May the King keep us safe.'] },
   { kind: 'villager2', name: 'Mrs. Lan', path: [[-12.3, 9], [-12.3, 21]], lines: ['Good morning, Grandmother! Off to the fields so early?'] },
@@ -245,14 +252,15 @@ function say(n, i) {
 function act1() {
   const p = new THREE.Vector3(START[0], 0, START[1]), o = { speed: 2.2, solids: fieldSolids, boxes: [...field.village.boxes, ...EDGE], r: .35, bounds: [-31.5, 31.5, -76, 20], flip: false };
   const tam = NPCS.find(n => n.key);
-  yaw = Math.PI; pitch = .42; lift = 0; let walk = 0, stomp = 0, told = false, talking = null, line = 0;
+  yaw = Math.PI; pitch = .42; lift = 0; let walk = 0, stomp = 0, told = false, toldAt = 0, talking = null, line = 0;
+  hidePrint(true);
   hint(FIND_TAM); keysLine('WASD move · mouse look (click) · Shift run · E talk · P settings');
   playMix(.5, bar(3) - .3, true);
   interact = () => {
     if (talking) {
       if (++line < talking.lines.length) return say(talking, line);
-      if (talking.key) told = true;
-      hint(told ? 'Follow the light to the footprint in the paddy' : FIND_TAM);
+      if (talking.key && !told) { told = true; toldAt = clock; }
+      hint(told ? 'Find the footprint in the bamboo thicket, in the far corner of the paddy' : FIND_TAM);
       talking = null; return say(null);
     }
     const n = nearestNpc(p); if (n) { talking = n; line = 0; say(n, 0); hint(''); }
@@ -272,7 +280,8 @@ function act1() {
       if (talking) o.flip = (talking.pos.x - p.x) * Math.cos(yaw) - (talking.pos.z - p.z) * Math.sin(yaw) < 0;   // face whoever she talks to
       Wm.face(camera, o.flip); drawNpcs(p);
       if (stomp || talking) guide.visible = false;
-      else if (told) drawGuide(field.scene, p, PRINT, 0, 1, clock);
+      else if (told && (p.distanceTo(PRINT) < 14 || clock - toldAt > 90)) drawGuide(field.scene, p, PRINT, 0, 1, clock);   // only close by, or after a long search
+      else if (told) guide.visible = false;
       else drawGuide(field.scene, p, tam.pos, 0, .8, clock, 3.1);
       const subj = p.clone().setY(.9); post.dof.focus = camera.position.distanceTo(subj);
       return { subj };
@@ -687,7 +696,7 @@ const ALL_BLOCKERS = () => [...HUT_BLOCK, ...WALL_BLOCK].flatMap(b => b.objs);
 async function toCut(a, b, next, before) {
   await fade(1, 500); guide.visible = false; ov.clearRect(0, 0, W, H); interact = null; say(null); $('talk').textContent = '';
   fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); before?.();
-  attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none';
+  attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none'; hidePrint(false);
   cut = { a, b, t0: AC.currentTime, skip: false }; playMix(a, b); keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
   fade(0, 500);
   cut.done = async () => { cut = null; stopMix(); await fade(1, 500); ov.clearRect(0, 0, W, H); keysLine(''); $('keys').style.textAlign = ''; clock = 0; next(); fade(0, 700); };
@@ -697,6 +706,7 @@ async function theEnd() { hint(''); stopMix(1); $('end').style.display = 'flex';
 function menu() {
   play = null; interact = null; attack = null; $('hud').style.display = 'none'; document.exitPointerLock(); $('end').style.display = 'none'; $('menu').style.display = 'flex'; hint(''); keysLine(''); fade(0, 800);
   const Wm = field.W;
+  hidePrint(true);
   play = () => frame(field, clock, SHOTS[0], () => {
     guide.visible = false;
     Wm.root.position.set(START[0], 0, START[1]); Wm.frame(Math.floor(clock * 1.2) % 2 ? 'idle' : 'idle1');

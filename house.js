@@ -1,13 +1,13 @@
 // Set 2 — the house at night (cutaway diorama). Shots 'house' (the silent child) and 'yard' (the envoy's gong, the first words)
 import * as THREE from 'three';
-import { PX, ramp, h2, texOf, glow } from './px.js?v=1797349197';
-import { mesh, box, fire } from './kit.js?v=1797349197';
-import { sky, stars, flick } from './fx.js?v=1797349197';
-import { makeChar } from './chars.js?v=1797349197';
-import { K, thatch, mud, earth, woodM, faceAll, mist, rig } from './common.js?v=1797349197';
-import { buildVillagePlan } from './villageplan.js?v=1797349197';
-import { T } from './story.js?v=1797349197';
-import { track, seg, ss, lerp } from './vendor/lib.js?v=1797349197';
+import { PX, ramp, h2, texOf, glow } from './px.js?v=1797349724';
+import { mesh, box, fire } from './kit.js?v=1797349724';
+import { sky, stars, flick } from './fx.js?v=1797349724';
+import { makeChar } from './chars.js?v=1797349724';
+import { K, thatch, mud, earth, woodM, faceAll, mist, rig } from './common.js?v=1797349724';
+import { buildVillagePlan } from './villageplan.js?v=1797349724';
+import { T } from './story.js?v=1797349724';
+import { track, seg, ss, lerp } from './vendor/lib.js?v=1797349724';
 
 function matTex() {   // woven rush mat
   const P = new PX(40, 56), R = ramp(['#4a3a1c', '#7a6230', '#a48a48', '#c8b06a'], .3);
