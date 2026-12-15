@@ -1,16 +1,16 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js';
-import { buildField } from './field.js';
-import { buildHouse } from './house.js';
-import { buildVillage } from './village.js';
-import { buildBattle } from './battle.js';
-import { buildSummit, hAt, MT } from './summit.js';
-import { drawOverlay, overlayReady } from './ui.js';
-import { K, faceAll } from './common.js';
-import { makeChar } from './chars.js';
+import { makePost } from './post_ts.js?v=1797349197';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797349197';
+import { buildField } from './field.js?v=1797349197';
+import { buildHouse } from './house.js?v=1797349197';
+import { buildVillage } from './village.js?v=1797349197';
+import { buildBattle } from './battle.js?v=1797349197';
+import { buildSummit, hAt, MT } from './summit.js?v=1797349197';
+import { drawOverlay, overlayReady } from './ui.js?v=1797349197';
+import { K, faceAll } from './common.js?v=1797349197';
+import { makeChar } from './chars.js?v=1797349197';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);

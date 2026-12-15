@@ -1,12 +1,12 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, ramp, fbm, texOf, glow } from './px.js';
-import { mesh, ridge } from './kit.js';
-import { sky, stars, particles } from './fx.js';
-import { makeChar } from './chars.js';
-import { K, stoneM, earth, tree, faceAll, rig } from './common.js';
-import { T, SHOTS } from './story.js';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js';
+import { PX, ramp, fbm, texOf, glow } from './px.js?v=1797349197';
+import { mesh, ridge } from './kit.js?v=1797349197';
+import { sky, stars, particles } from './fx.js?v=1797349197';
+import { makeChar } from './chars.js?v=1797349197';
+import { K, stoneM, earth, tree, faceAll, rig } from './common.js?v=1797349197';
+import { T, SHOTS } from './story.js?v=1797349197';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797349197';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
