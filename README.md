@@ -14,7 +14,7 @@ You start as the old woman in Phù Đổng village and find the giant footprint 
 | Mouse (click to capture) | Look |
 | Shift | Run |
 | E / click | Talk, continue |
-| Click | Swing (in battle) |
+| Space / J / click | Swing (in battle) |
 | F | Breathe fire (in battle) |
 | W / S, 1–3, Enter | Pick a line in a dialogue choice |
 | P | Settings (render distance, anti-aliasing) |

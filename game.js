@@ -99,6 +99,7 @@ addEventListener('keydown', e => {
   if (advance && OK_KEYS.includes(e.code)) return advance();
   if (e.code === 'KeyE') interact?.();
   if (e.code === 'KeyF') attack?.('fire');
+  if (e.code === 'Space' || e.code === 'KeyJ') attack?.('swing');
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -551,7 +552,7 @@ async function envoyNight() {
 }
 
 // —— Act 3 — the battle (battle.js): ride the iron horse through the invaders; the staff breaks, then the bamboo ——
-const CHARGE = SHOTS[5], BAM = SHOTS[6], GOAL = 30, HP = 100;   // invaders to drive back with the staff, then as many with the bamboo; his strength
+const CHARGE = SHOTS[5], BAM = SHOTS[6], GOAL = 25, HP = 100;   // invaders to drive back with the staff, then as many with the bamboo; his strength
 const GROVE = [...Array(26)].map((_, i) => [44 + (i % 9) * 1.6 + Math.sin(i) * .6, -10 + Math.floor(i / 9) * 1.4, 1]);   // battle.js's bamboo clump
 let foes = [], kills = 0, farX = -26, hp = HP;   // farX: the furthest he has ridden; the grass burns behind it
 const flicker = () => .8 + .2 * Math.sin(clock * 37) * Math.sin(clock * 23);
@@ -564,10 +565,10 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
   let act = null, ready = 0, fireReady = 0, walk = 0, won = false, hurt = -9, calm = 0; hp = HP;
   yaw = -Math.PI / 2; pitch = .32; lift = 0; scripted = false;
   const score = () => hint(won ? 'The invaders flee! Ride on to Sóc Sơn…' : `Invaders driven back: ${kills} / ${goal}`);
-  $('hud').style.display = 'flex'; score(); keysLine('WASD ride · mouse look (click) · click swing · F breathe fire · Shift gallop · P settings');
+  $('hud').style.display = 'flex'; score(); keysLine('WASD ride · mouse look (click) · Space / click swing · F breathe fire · Shift gallop · P settings');
   playMix(CHARGE.a, BAM.a, true);
   const rel = f => { const rx = f.x - p.x, rz = f.z - p.z; return [Math.hypot(rx, rz), rx * dir.x + rz * dir.z, Math.abs(rx * dir.z - rz * dir.x), rx, rz]; };
-  const strike = (hit, max, dmg) => {   // the blow lands on the nearest `max` invaders it reaches; the staff needs two blows, the rest one
+  const strike = (hit, max, dmg) => {   // the blow lands on the nearest `max` invaders it reaches
     foes.filter(f => f.alive && !f.fled && hit(...rel(f))).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, max).forEach(f => {
       const [d, , , rx, rz] = rel(f); f.hp -= dmg; f.stun = clock + .8;
       const push = f.hp > 0 ? 2.5 : 2 + f.r * 3; f.x += rx / (d || 1) * push; f.z += rz / (d || 1) * push;
@@ -578,8 +579,8 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
   attack = kind => {
     if (act || won || clock < (kind === 'fire' ? fireReady : ready)) return;
     act = { kind, t: clock + (kind === 'fire' ? .8 : .35) };
-    if (kind === 'fire') { fireReady = clock + 7; strike((d, along, lat) => along > 2 && along < 12 && lat < 2.8, 6, 2); }
-    else { ready = clock + .55; strike((d, along) => d < reach && along > -1.5, phase ? 4 : 3, phase ? 2 : 1); }
+    if (kind === 'fire') { fireReady = clock + 4; strike((d, along, lat) => along > 2 && along < 13 && lat < 3.5, 8, 2); }
+    else { ready = clock + .6; strike(d => d < reach, phase ? 4 : 3, 2); }   // a sweep all the way round him
   };
   play = dt => {
     if (act && clock > act.t) act = null;
@@ -593,10 +594,10 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
       if (f.walking) { const st = Math.min(d, (won ? 5 : 2.2) * dt); f.x += dx / d * st; f.z += dz / d * st; f.dx = dx; }
       if (won && f.z < -24) f.fled = true;
     }
-    // the five nearest who can reach him thrust their spears, each on its own beat; away from them he gets his strength back
-    const close = won ? [] : foes.filter(f => f.alive && f.stun < clock && Math.hypot(f.x - p.x, f.z - p.z) < 6.5).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, 5);
-    for (const f of close) if (clock > f.cd) { if (f.cd) { hp -= 3; hurt = clock; f.hitT = clock; } f.cd = clock + 1.4 + f.r * 1.2; }
-    calm = close.length ? 0 : calm + dt; if (calm > 2.5) hp = Math.min(HP, hp + 8 * dt);
+    // the three nearest who can reach him thrust their spears, each on its own beat; away from them he gets his strength back
+    const close = won ? [] : foes.filter(f => f.alive && f.stun < clock && Math.hypot(f.x - p.x, f.z - p.z) < 6.5).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, 3);
+    for (const f of close) if (clock > f.cd) { if (f.cd) { hp -= 3; hurt = clock; f.hitT = clock; f.cd = clock + 2 + f.r * 1.5; } else f.cd = clock + .5 + f.r * .5; }   // first thrust soon after he arrives
+    calm = close.length ? 0 : calm + dt; if (calm > 1.5) hp = Math.min(HP, hp + 15 * dt);
     $('hpbar').firstChild.style.width = Math.max(0, hp) + '%'; $('hurt').style.opacity = clock - hurt < .2 ? 1 : 0;
     $('fireCd').textContent = clock < fireReady ? `Fire breath in ${Math.ceil(fireReady - clock)}s` : 'Fire breath ready (F)';
     if (hp <= 0) {
