@@ -4,7 +4,7 @@ A short third-person browser game based on the Vietnamese legend of Thánh Gión
 
 **Play it:** https://kevkoa2106.github.io/thanh-giong/
 
-You start as the old woman in Phù Đổng village and find the giant footprint in the paddy. Then you play as her baby: when the King's envoy comes through the village gate, you choose what the boy says. The village feeds him until he is a giant. You ride the iron horse into battle, fight on with bamboo when the iron staff breaks, and climb Sóc Sơn mountain to lay down your armour.
+You start as the old woman in Phù Đổng village and find the giant footprint in the paddy. Then you play as her baby: when the King's envoy comes through the village gate, you choose what the boy says. The village feeds him until he is a giant. You ride the iron horse into battle against invaders who fight back, take up bamboo when the iron staff breaks, and ride up Sóc Sơn mountain, finding the breaks in its cliffs, to lay down your armour.
 
 ## Controls
 
@@ -19,6 +19,7 @@ You start as the old woman in Phù Đổng village and find the giant footprint 
 | W / S, 1–3, Enter | Pick a line in a dialogue choice |
 | P | Settings (render distance, anti-aliasing) |
 | Enter | Skip a cutscene |
+| ` (backtick) | Debug: jump to any part of the game |
 
 Made for a desktop browser with WebGL 2 and a keyboard and mouse; tested in Chromium.
 
