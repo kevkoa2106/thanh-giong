@@ -1,16 +1,16 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797350315';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797350315';
-import { buildField } from './field.js?v=1797350315';
-import { buildHouse } from './house.js?v=1797350315';
-import { buildVillage } from './village.js?v=1797350315';
-import { buildBattle } from './battle.js?v=1797350315';
-import { buildSummit, hAt, MT, WAY, START as CLIMB_START } from './summit.js?v=1797350315';
-import { drawOverlay, overlayReady } from './ui.js?v=1797350315';
-import { K, faceAll, bamboo } from './common.js?v=1797350315';
-import { makeChar } from './chars.js?v=1797350315';
+import { makePost } from './post_ts.js?v=1797378832';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797378832';
+import { buildField } from './field.js?v=1797378832';
+import { buildHouse } from './house.js?v=1797378832';
+import { buildVillage } from './village.js?v=1797378832';
+import { buildBattle } from './battle.js?v=1797378832';
+import { buildSummit, hAt, MT, WAY, START as CLIMB_START } from './summit.js?v=1797378832';
+import { drawOverlay, overlayReady } from './ui.js?v=1797378832';
+import { K, faceAll, bamboo } from './common.js?v=1797378832';
+import { makeChar } from './chars.js?v=1797378832';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -70,7 +70,7 @@ const filmFrame = t => {
     for (const b of THICKET) { const bx = b.position.x - PRINT.x, bz = b.position.z - PRINT.z; b.visible = (bx * cx + bz * cz) / (Math.hypot(bx, bz) * cl) < .35; }   // cut away the stems in front
     return r?.subj ? { ...r, subj: r.subj.clone().add(d) } : r;
   } : undefined);
-  drawOverlay(t);
+  drawOverlay(t); ov.setTransform(1, 0, 0, 1, 0, 0);   // ui.js leaves its 1920→1280 scale set; the game's clearRect needs it off
 };
 
 // —— audio: slices of the film's mix ——
@@ -114,7 +114,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.addEventListener('pointerlockchange', () => locked = document.pointerLockElement === $('wrap'));
-addEventListener('mousemove', e => { if (!locked) return; mouseT = clock; yaw -= e.movementX * .0025; pitch = Math.min(1.1, Math.max(.12, pitch + e.movementY * .002)); });
+addEventListener('mousemove', e => { if (!locked) return; mouseT = clock; yaw -= e.movementX * .0025; pitch = Math.min(1.1, Math.max(-.6, pitch + e.movementY * .002)); });   // below LOW the camera stops sinking and tilts up
 $('wrap').addEventListener('click', () => {
   if (paused || $('menu').style.display !== 'none') return;
   if (advance) return advance();                                         // a scripted line: click to continue
@@ -182,17 +182,20 @@ function fadeTo(objs, target, k) {
   }
 }
 let lift = 0;   // eased extra pitch while something stands behind the player
-function chase(p, d, h, y = 0, blockers = [], dt = 0) {
-  let pp = pitch;
+const LOW = .12;   // the lowest the camera orbits; pitch under it looks up from there
+function chase(p, d, h, y = 0, blockers = [], dt = 0, ground = null) {
+  const base = Math.max(LOW, pitch); let pp = base;
   const at = d => camera.position.set(p.x + Math.sin(yaw) * Math.cos(pp) * d, y + h + Math.sin(pp) * d, p.z + Math.cos(yaw) * Math.cos(pp) * d);
   const c = camera.position, blocks = b => {                         // does the sight line pass through this hut or wall?
     for (let s = .15; s <= 1; s += .085) if (b.hit(p.x + (c.x - p.x) * s, p.z + (c.z - p.z) * s, y + h + (c.y - y - h) * s)) return true;
     return false;
   };
   at(d); while (pp < .8 && blockers.some(blocks)) at(d, pp += .05);  // something behind the player: how far to rise over it
-  lift += (pp - pitch - lift) * Math.min(1, dt * 4); pp = pitch + lift; at(d);   // ease there instead of jumping
+  lift += (pp - base - lift) * Math.min(1, dt * 4); pp = base + lift; at(d);   // ease there instead of jumping
   for (const b of blockers) fadeTo(b.objs, blocks(b) ? 0 : 1, Math.min(1, dt * 7));   // whatever still hides them fades away
+  if (ground) camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 2);   // never under the hillside behind him
   camera.fov = 40; camera.updateProjectionMatrix(); camera.lookAt(p.x, y + h, p.z);
+  if (pitch < LOW) camera.rotateX(LOW - pitch);
 }
 
 // —— game state ——
@@ -686,9 +689,7 @@ function summitAct(atTop = false) {
         toCut(bar(30) - .1, DUR, theEnd);   // the film: the armour on the pine, he rises as a light, the field and the title
       } : null;
       frame(summit, SHOTS[7].a + .5, SHOTS[7], () => {
-        chase(p, 17, 4, p.y, [], dt);
-        const gy = hAt(camera.position.x, camera.position.z) + 2;   // never under the hillside behind him
-        if (camera.position.y < gy) { camera.position.y = gy; camera.lookAt(p.x, p.y + 4, p.z); }
+        chase(p, 17, 4, p.y, [], dt, hAt);
         summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5;   // the low sun leaves the slopes too dark to read
         const R = summit.rider; R.root.position.copy(p); R.root.scale.setScalar(summit.S);
         R.frame(moving ? 'gs' + (Math.floor(walk * 9) % 4) : 'stand'); R.face(camera, o.flip);
