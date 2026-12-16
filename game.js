@@ -1,24 +1,24 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797405451';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797405451';
-import { drawPonds } from './ponds.js?v=1797405451';
-import { PLAN } from './villageplan.js?v=1797405451';
-import { buildField } from './field.js?v=1797405451';
-import { buildHouse } from './house.js?v=1797405451';
-import { buildVillage } from './village.js?v=1797405451';
-import { buildBattle } from './battle.js?v=1797405451';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797405451';
-import { animals } from './farm.js?v=1797405451';
-import { buildHamlet } from './hamlet.js?v=1797405451';
-import { particles } from './fx.js?v=1797405451';
-import { drawOverlay, overlayReady } from './ui.js?v=1797405451';
-import { K, faceAll, bamboo } from './common.js?v=1797405451';
-import { glow } from './px.js?v=1797405451';
-import { loadFighter } from './fighter.js?v=1797405451';
-import { buildTemple } from './temple.js?v=1797405451';
-import { makeChar, SPX } from './chars.js?v=1797405451';
+import { makePost } from './post_ts.js?v=1797414730';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797414730';
+import { drawPonds } from './ponds.js?v=1797414730';
+import { PLAN } from './villageplan.js?v=1797414730';
+import { buildField } from './field.js?v=1797414730';
+import { buildHouse } from './house.js?v=1797414730';
+import { buildVillage } from './village.js?v=1797414730';
+import { buildBattle } from './battle.js?v=1797414730';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797414730';
+import { animals } from './farm.js?v=1797414730';
+import { buildHamlet } from './hamlet.js?v=1797414730';
+import { particles } from './fx.js?v=1797414730';
+import { drawOverlay, overlayReady } from './ui.js?v=1797414730';
+import { K, faceAll, bamboo } from './common.js?v=1797414730';
+import { glow } from './px.js?v=1797414730';
+import { loadFighter } from './fighter.js?v=1797414730';
+import { buildTemple } from './temple.js?v=1797414730';
+import { makeChar, SPX } from './chars.js?v=1797414730';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -947,7 +947,15 @@ const dust = [...Array(10)].map(() => { const d = glow('#d8c8a0', 3, 1); d.visib
 async function templeScene() {
   scripted = true; toWorld(); temple.visible = true;
   const parts = temple.userData.parts, at = (x, z) => [TEMPLE.x + x, TEMPLE.z + z], PILE = at(0, 24);   // the timber pile out on the square
-  parts.forEach(o => { o.userData.s0 ??= o.scale.clone(); o.visible = false; o.userData.pop = null; });
+  renderer.localClippingEnabled = true; temple.updateMatrixWorld(true);
+  parts.forEach(o => {   // each part gets its own materials, cut off above a height that rises as it is built
+    if (!o.userData.clip) {
+      const pl = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), b = new THREE.Box3().setFromObject(o);
+      o.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.clippingPlanes = [pl]; m.material.clipShadows = true; } });
+      o.userData.clip = { pl, y0: b.min.y - .05, y1: b.max.y + .05 };
+    }
+    o.visible = false; o.userData.begun = false;
+  });
   temple.userData.hallLamp.intensity = 0;
   Object.assign(HA.mom, { on: true, x: TEMPLE.x - 6, z: TEMPLE.z + 16, frame: 'look', face: at(0, 0) });
   HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: TEMPLE.x - 12 + i * 3, z: TEMPLE.z + 19 + (i % 2) * 1.5, frame: 'watch', face: at(0, 0) }));
@@ -958,10 +966,11 @@ async function templeScene() {
   let tb = Infinity, done = false, dolly = -1;
   play = dt => drawWorldStage(dt, () => {
     const u = Math.min(1, (clock - tb) / 12), building = u >= 0 && u < 1;
-    for (const o of parts) {   // each part pops in when its turn comes, overshooting, with a puff of dust
-      if (!o.visible && u >= o.userData.at) { o.visible = true; o.userData.pop = clock; const d = dust.find(d => clock - d.t > .6); if (d) { d.t = clock; o.getWorldPosition(d.d.position).y += 2; } }
-      const k = o.userData.pop == null ? 1 : Math.min(1, (clock - o.userData.pop) / .35), e = 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);   // ease out with overshoot
-      o.scale.copy(o.userData.s0).multiplyScalar(Math.max(.001, e));
+    for (const o of parts) {   // each part rises from its base to its top while it is built (the scaffold comes down again at the end)
+      const { pl, y0, y1 } = o.userData.clip, { at, dur, out } = o.userData;
+      let k = Math.min(1, Math.max(0, (u - at) / dur)); if (out != null && u > out) k = Math.max(0, 1 - (u - out) / .06);
+      o.visible = k > 0; pl.constant = y0 + (y1 - y0) * k;
+      if (k > 0 && !o.userData.begun) { o.userData.begun = true; const d = dust.find(d => clock - d.t > .6); if (d) { d.t = clock; o.getWorldPosition(d.d.position).y += 1; } }   // dust as work starts
     }
     for (const d of dust) { const k = (clock - d.t) / .6; d.d.visible = k < 1; d.d.scale.setScalar(3 + k * 6); d.d.material.opacity = .7 * (1 - k); }
     if (building) {   // days fly past: the sun wheels, builders hammer at double speed
