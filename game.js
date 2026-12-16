@@ -1,23 +1,23 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797401926';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797401926';
-import { drawPonds } from './ponds.js?v=1797401926';
-import { buildField } from './field.js?v=1797401926';
-import { buildHouse } from './house.js?v=1797401926';
-import { buildVillage } from './village.js?v=1797401926';
-import { buildBattle } from './battle.js?v=1797401926';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797401926';
-import { animals } from './farm.js?v=1797401926';
-import { buildHamlet } from './hamlet.js?v=1797401926';
-import { particles } from './fx.js?v=1797401926';
-import { drawOverlay, overlayReady } from './ui.js?v=1797401926';
-import { K, faceAll, bamboo } from './common.js?v=1797401926';
-import { glow } from './px.js?v=1797401926';
-import { loadFighter } from './fighter.js?v=1797401926';
-import { buildTemple } from './temple.js?v=1797401926';
-import { makeChar, SPX } from './chars.js?v=1797401926';
+import { makePost } from './post_ts.js?v=1797402964';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797402964';
+import { drawPonds } from './ponds.js?v=1797402964';
+import { buildField } from './field.js?v=1797402964';
+import { buildHouse } from './house.js?v=1797402964';
+import { buildVillage } from './village.js?v=1797402964';
+import { buildBattle } from './battle.js?v=1797402964';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797402964';
+import { animals } from './farm.js?v=1797402964';
+import { buildHamlet } from './hamlet.js?v=1797402964';
+import { particles } from './fx.js?v=1797402964';
+import { drawOverlay, overlayReady } from './ui.js?v=1797402964';
+import { K, faceAll, bamboo } from './common.js?v=1797402964';
+import { glow } from './px.js?v=1797402964';
+import { loadFighter } from './fighter.js?v=1797402964';
+import { buildTemple } from './temple.js?v=1797402964';
+import { makeChar, SPX } from './chars.js?v=1797402964';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -67,7 +67,7 @@ function frame(S, t, shot, after, distBlur = false) {
   if (after && distBlur) { post.dof.maxCoc *= DIST[dist].blur; post.dof.tiltAmt *= DIST[dist].blur; }
   const fog = S.scene.fog, d0 = fog.density;
   if (after && !cut && dist !== 'Max') fog.density = Math.max(d0, 1.9 / DIST[dist].far);
-  if (S === WORLD) { camera.updateMatrixWorld(); updateAnimals(clock, camera); }
+  if (S === WORLD) { faceAll(S.scene, camera); camera.updateMatrixWorld(); updateAnimals(clock, camera); }
   drawPonds(S.ponds, S.scene, camera, renderer, cut ? t : clock, S.riderPosition);
   post.composer.render(); fog.density = d0;
 }
@@ -101,7 +101,7 @@ function playMix(from, to, loop = false) {
 // —— input ——
 const keys = {};
 let yaw = Math.PI, pitch = .42, locked = false;
-let interact = null, attack = null, paused = false, mouseT = -9;
+let interact = null, attack = null, paused = false, turn = 0, tilt = 0;
 const OK_KEYS = ['KeyE', 'Enter', 'Space'];
 addEventListener('keydown', e => {
   keys[e.code] = true;
@@ -124,8 +124,21 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-document.addEventListener('pointerlockchange', () => locked = document.pointerLockElement === $('wrap'));
-addEventListener('mousemove', e => { if (!locked) return; mouseT = clock; yaw -= e.movementX * .0025; pitch = Math.min(1.1, Math.max(-.6, pitch + e.movementY * .002)); });   // below LOW the camera stops sinking and tilts up
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === $('wrap');
+  turn = tilt = 0;
+});
+addEventListener('mousemove', e => {
+  if (!locked || paused || cut || scripted || !play) return;
+  turn -= e.movementX * .0025;
+  tilt = THREE.MathUtils.clamp(pitch + tilt + e.movementY * .002, -.6, 1.1) - pitch;
+});
+// Consume accumulated mouse motion before movement so steering and the view stay aligned.
+function updateLook(dt) {
+  const k = 1 - Math.exp(-32 * dt);
+  yaw += turn * k; pitch += tilt * k;
+  turn *= 1 - k; tilt *= 1 - k;
+}
 $('wrap').addEventListener('click', () => {
   if (paused || $('menu').style.display !== 'none') return;
   if (typing) return typing();                                           // a line still appearing: show it all
@@ -193,19 +206,36 @@ function fadeTo(objs, target, k) {
     o.visible = u.op > .03;
   }
 }
+let followY, clearance = 0;
 let lift = 0;   // eased extra pitch while something stands behind the player
 const LOW = .12;   // the lowest the camera orbits; pitch under it looks up from there
 function chase(p, d, h, y = 0, blockers = [], dt = 0, ground = null) {
+  if (ground) {
+    // Soften small ledges while keeping the rider in frame on long climbs.
+    const lag = THREE.MathUtils.clamp((followY ?? y) - y, -1.25, 1.25);
+    y += lag * Math.exp(-11 * dt);
+    followY = y;
+  }
   const base = Math.max(LOW, pitch); let pp = base;
   const at = d => camera.position.set(p.x + Math.sin(yaw) * Math.cos(pp) * d, y + h + Math.sin(pp) * d, p.z + Math.cos(yaw) * Math.cos(pp) * d);
   const c = camera.position, blocks = b => {                         // does the sight line pass through this hut or wall?
     for (let s = .15; s <= 1; s += .085) if (b.hit(p.x + (c.x - p.x) * s, p.z + (c.z - p.z) * s, y + h + (c.y - y - h) * s)) return true;
     return false;
   };
-  at(d); while (pp < .8 && blockers.some(blocks)) at(d, pp += .05);  // something behind the player: how far to rise over it
-  lift += (pp - base - lift) * Math.min(1, dt * 4); pp = base + lift; at(d);   // ease there instead of jumping
+  at(d); while (pp < .8 && blockers.some(blocks)) { pp += .05; at(d); }  // something behind the player: how far to rise over it
+  lift += (pp - base - lift) * (1 - Math.exp(-5 * dt)); pp = Math.min(1.1, base + lift); at(d);   // ease there instead of jumping
   for (const b of blockers) fadeTo(b.objs, blocks(b) ? 0 : 1, Math.min(1, dt * 7));   // whatever still hides them fades away
-  if (ground) camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + 2);   // never under the hillside behind him
+  if (ground) {
+    // Clear the entire sight line, then ease back down once past a ridge.
+    let rise = 0;
+    for (let i = 1; i <= 32; i++) {
+      const t = i / 32;
+      const floor = ground(p.x + (c.x-p.x)*t, p.z + (c.z-p.z)*t);
+      rise = Math.max(rise, (floor + .5 + 1.5*t - (y+h)) / t - (c.y-y-h));
+    }
+    clearance = Math.max(rise, clearance * Math.exp(-7 * dt));
+    c.y += clearance;
+  }
   camera.fov = 40; camera.updateProjectionMatrix(); camera.lookAt(p.x, y + h, p.z);
   if (pitch < LOW) camera.rotateX(LOW - pitch);
 }
@@ -958,6 +988,7 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
   attack = null; $('hud').style.display = 'none';
   const go = () => {
     toWorld();
+    followY = undefined; clearance = 0; lift = 0;
     const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     p.y = hGround(p.x, p.z);
     if (out) { foes = freshFoes(); kills = 0; farX = -26; }
@@ -1013,18 +1044,31 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
       } : li >= 0 ? () => { if (reading == null) { reading = li; say(STONES[li], 0); } else { reading = null; say(null); } } : null;
       WORLD.riderPosition = p;
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
-        if (viewing) {   // the camera swings out past him and looks down on the battlefield and the village
-          const k = Math.min(1, (clock - view) / 2.5), e = k * k * (3 - 2 * k), d = Math.hypot(MID.x, MID.z);
-          camera.position.set(-MID.x / d * 12 + 9, p.y + 9 + e * 12, -MID.z / d * 12); camera.fov = 40 - e * 18; camera.updateProjectionMatrix();   // beside the pine, closing in on the far plain
-          camera.lookAt(new THREE.Vector3(p.x, p.y + 4, p.z).lerp(MID, e)); summit.scene.fog.density = .0005;
-        } else { summit.scene.fog.density = .0012; chase(p, 17, 4, p.y, [], dt, hGround); }
+        chase(p, 17, 4, p.y, [], dt, hGround);
+        summit.scene.fog.density = .0012;
+        if (viewing) {
+          // Orbit around the rider on the shortest arc, then return to the player's view.
+          const elapsed = clock - view, smooth = THREE.MathUtils.smoothstep;
+          const orbit = smooth(elapsed, 0, 1.6) * (1 - smooth(elapsed, 3.4, 5));
+          const zoom = smooth(elapsed, 1, 2.6) * (1 - smooth(elapsed, 3, 4));
+          const delta = Math.atan2(-p.x, -15-p.z) - yaw;
+          const angle = yaw + orbit * Math.atan2(Math.sin(delta), Math.cos(delta));
+          const radius = THREE.MathUtils.lerp(Math.hypot(camera.position.x-p.x,camera.position.z-p.z), 15, orbit);
+          camera.position.set(p.x + Math.sin(angle)*radius, THREE.MathUtils.lerp(camera.position.y,p.y+9,orbit)+12*zoom, p.z + Math.cos(angle)*radius);
+          camera.fov = 40 - 18*zoom; camera.updateProjectionMatrix();
+          const target = new THREE.Vector3(p.x, p.y+4, p.z);
+          const distant = MID.clone().sub(camera.position).setLength(17).add(camera.position);
+          camera.lookAt(target.lerp(distant, zoom));
+          camera.rotateX(Math.max(0, LOW-pitch)*(1-orbit));
+          summit.scene.fog.density -= .0007*zoom;
+        }
         worldLight();
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
         R.frame(moving ? (out ? 'run' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
         battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
         drawFoes();
         if (!close && !viewing) drawGuide(summit.scene, p, to, hGround, 1.6, clock, 4.5); else guide.visible = false;
-        const subj = viewing ? MID : new THREE.Vector3(p.x, p.y + 3, p.z); post.dof.focus = camera.position.distanceTo(subj);
+        const subj = new THREE.Vector3(p.x, p.y + 3, p.z).lerp(MID, (40-camera.fov)/18); post.dof.focus = camera.position.distanceTo(subj);
         return { subj };
       }, true);
     };
@@ -1118,7 +1162,7 @@ function tick(dt) {
     const t = cut.a + (AC.currentTime - cut.t0);
     if (cut.skip || t >= cut.b) { const d = cut.done; cut.done = null; d?.(); }
     else filmFrame(t);
-  } else play?.(dt);
+  } else if (play) { updateLook(dt); play(dt); }
 }
 function loop(now) {
   tick(paused ? 0 : Math.min(.05, Math.max(0, now - last) / 1000)); last = now;
@@ -1136,4 +1180,4 @@ menu(); requestAnimationFrame(loop);
   } else if (q.has('debug')) debug(true);
 }
 // for automated checks: jump to a state
-window.GAME = { AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
+window.GAME = { AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; turn = tilt = 0; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };

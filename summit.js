@@ -1,14 +1,14 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797401926';
-import { climate, outerHeight, plantRegions } from './biomes.js?v=1797401926';
-import { bannerTex } from './battle.js?v=1797401926';
-import { mesh, ridge } from './kit.js?v=1797401926';
-import { sky, stars, particles } from './fx.js?v=1797401926';
-import { makeChar } from './chars.js?v=1797401926';
-import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797401926';
-import { T, SHOTS } from './story.js?v=1797401926';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797401926';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797402964';
+import { climate, outerHeight, plantRegions } from './biomes.js?v=1797402964';
+import { bannerTex } from './battle.js?v=1797402964';
+import { mesh, ridge } from './kit.js?v=1797402964';
+import { sky, stars, particles } from './fx.js?v=1797402964';
+import { makeChar } from './chars.js?v=1797402964';
+import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797402964';
+import { T, SHOTS } from './story.js?v=1797402964';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797402964';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -267,7 +267,6 @@ export function buildSummit() {
     const lt = t - sh.a, dusk = ss(seg(lt, 2, 11));
     SK.u.top.value.set('#2a2c68').lerp(new THREE.Color('#0c0e2a'), dusk); SK.u.mid.value.set('#b05a78').lerp(new THREE.Color('#3a2a58'), dusk); SK.u.hor.value.set('#ffb07a').lerp(new THREE.Color('#b0606a'), dusk);
     ST.material.uniforms.k.value = dusk; ST.material.uniforms.t.value = t;
-    SK.mesh.position.copy(cam.position); ST.position.copy(cam.position);   // the sky goes with the camera: the game's village is outside a dome centred on the peak
     L.key.intensity = lerp(2.6, 1.0, dusk); L.hemi.intensity = lerp(1.5, 1.0, dusk); scene.fog.color.set('#8a5a70').lerp(new THREE.Color('#2a2440'), dusk);
     // orbit half-way round, then tilt up after the rising light
     const p = riderAt(t), up = ss(seg(t, T.rise, sh.b)), a = lerp(-.7, 1.0, ss(seg(lt, 0, 9))), R = lerp(24, 30, up);
@@ -283,7 +282,7 @@ export function buildSummit() {
     auraL.position.copy(aura.position).add(new THREE.Vector3(0, 0, 2)); auraL.intensity = 14 * k;
     trail.userData.update(t);
     L.fill.position.set(p.x + 2, p.y + 3, p.z + 5);
-    faceAll(scene, cam);
+    if (sea.visible) faceAll(scene, cam);   // gameplay faces the final chase camera in frame()
     const subj = p.clone().add(new THREE.Vector3(0, 3, 0));
     post.dof.focus = cam.position.distanceTo(subj); post.dof.aper = 300 * K; post.dof.maxCoc = 20 * K;
     post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.3;
