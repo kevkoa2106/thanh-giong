@@ -1,24 +1,24 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797404404';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797404404';
-import { drawPonds } from './ponds.js?v=1797404404';
-import { PLAN } from './villageplan.js?v=1797404404';
-import { buildField } from './field.js?v=1797404404';
-import { buildHouse } from './house.js?v=1797404404';
-import { buildVillage } from './village.js?v=1797404404';
-import { buildBattle } from './battle.js?v=1797404404';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797404404';
-import { animals } from './farm.js?v=1797404404';
-import { buildHamlet } from './hamlet.js?v=1797404404';
-import { particles } from './fx.js?v=1797404404';
-import { drawOverlay, overlayReady } from './ui.js?v=1797404404';
-import { K, faceAll, bamboo } from './common.js?v=1797404404';
-import { glow } from './px.js?v=1797404404';
-import { loadFighter } from './fighter.js?v=1797404404';
-import { buildTemple } from './temple.js?v=1797404404';
-import { makeChar, SPX } from './chars.js?v=1797404404';
+import { makePost } from './post_ts.js?v=1797405451';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797405451';
+import { drawPonds } from './ponds.js?v=1797405451';
+import { PLAN } from './villageplan.js?v=1797405451';
+import { buildField } from './field.js?v=1797405451';
+import { buildHouse } from './house.js?v=1797405451';
+import { buildVillage } from './village.js?v=1797405451';
+import { buildBattle } from './battle.js?v=1797405451';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797405451';
+import { animals } from './farm.js?v=1797405451';
+import { buildHamlet } from './hamlet.js?v=1797405451';
+import { particles } from './fx.js?v=1797405451';
+import { drawOverlay, overlayReady } from './ui.js?v=1797405451';
+import { K, faceAll, bamboo } from './common.js?v=1797405451';
+import { glow } from './px.js?v=1797405451';
+import { loadFighter } from './fighter.js?v=1797405451';
+import { buildTemple } from './temple.js?v=1797405451';
+import { makeChar, SPX } from './chars.js?v=1797405451';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -55,6 +55,7 @@ const DIST = { Near: { far: 35, blur: 1 }, Medium: { far: 70, blur: .65 }, Far: 
 let dist = 'Max';
 try { const s = localStorage.getItem('tg.dist'); if (s in DIST) dist = s; } catch {}
 function frame(S, t, shot, after, distBlur = false) {
+  if (S !== WORLD) summit.setMorning(false);
   placeLandscape(S);
   if (S === field) for (const b of THICKET) b.material = shot.id === 'fieldEnd' ? b.userData.gold : b.userData.green;
   jet.visible = false;
@@ -722,7 +723,7 @@ function placeLandscape(set) {
   if (set !== field) field.bams.forEach(b => b.visible = true);
 }
 summit.setPlay(true);
-const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; };
+const toWorld = (morning = false) => { summit.setMorning(morning); if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; };
 const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; };
 const worldLight = () => { summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5; };   // the low sun leaves the plain and slopes too dark to read
 const freshFoes = () => battle.pos.map(([x, z, r]) => ({ x, z, r, alive: true, fled: false, hp: 2, cd: 0, stun: 0, hitT: -9 }));
@@ -1076,7 +1077,7 @@ const rideOut = () => summitAct(false, null, true);
 function summitAct(atTop = false, from = null, out = false, home = false) {   // from: where he is (no fade); out: ride out to battle; home: set off from the village
   attack = null; $('hud').style.display = 'none';
   const go = () => {
-    toWorld();
+    toWorld(!out);
     followY = undefined; clearance = 0; lift = 0;
     const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     if (!from && (out || home)) p.z -= 4;   // clear the gate roof in the chase view
@@ -1165,6 +1166,11 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
           summit.scene.fog.density -= .00085*panorama;
         }
         worldLight();
+        if (!out) {
+          renderer.toneMappingExposure = 1.16;
+          V.sat.value = .96; V.warm.value = 0;
+          summit.scene.fog.density *= .78;
+        }
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
         R.frame(moving ? (out ? 'run' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
         battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;

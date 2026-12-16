@@ -1,14 +1,14 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797404404';
-import { climate, outerHeight, plantRegions } from './biomes.js?v=1797404404';
-import { bannerTex } from './battle.js?v=1797404404';
-import { mesh, ridge } from './kit.js?v=1797404404';
-import { sky, stars, particles } from './fx.js?v=1797404404';
-import { makeChar } from './chars.js?v=1797404404';
-import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797404404';
-import { T, SHOTS } from './story.js?v=1797404404';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797404404';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797405451';
+import { climate, outerHeight, plantRegions } from './biomes.js?v=1797405451';
+import { bannerTex } from './battle.js?v=1797405451';
+import { mesh, ridge } from './kit.js?v=1797405451';
+import { sky, stars, particles } from './fx.js?v=1797405451';
+import { makeChar } from './chars.js?v=1797405451';
+import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797405451';
+import { T, SHOTS } from './story.js?v=1797405451';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797405451';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -115,16 +115,18 @@ function terrainMat() {
   m.userData.tile = N / PPM;
   // pixel-art terrain: each face is grass or rock by its own slope (ledge tops grass, risers and cliffs rock), colour patches in
   // steps, and flat-shaded faces so the light falls in facets rather than a smooth gradient
+  m.userData.stoneTint = new THREE.Color();
   m.onBeforeCompile = sh => {
+    sh.uniforms.stoneTint = { value: m.userData.stoneTint };
     sh.uniforms.rockMap = { value: rT };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec4 region; attribute vec4 zone;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nregion = zone; vWP = transformed;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying vec3 vWP; varying vec4 region;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; uniform vec3 stoneTint; varying vec3 vWP; varying vec4 region;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= floor(vColor * 6. + .5) / 6.;')
       .replace('#include <map_fragment>', `
         float up = abs(normalize(cross(dFdx(vWP), dFdy(vWP))).y);
         vec3 grass = texture2D(map, vMapUv).rgb;
-        vec3 rock = texture2D(rockMap, vMapUv).rgb;
+        vec3 rock = texture2D(rockMap, vMapUv).rgb * stoneTint;
         float grain = .7 + min(1., grass.g * 2.2);
         vec3 soil = up > .78 ? grass : rock * (up > .64 ? vec3(.82,.97,.65) : vec3(1.));
         soil = mix(soil, (up > .68 ? vec3(.57,.78,1.) : vec3(.19,.28,.43)) * grain, region.x);
@@ -238,10 +240,11 @@ export function buildSummit() {
     sea.visible = !on; seaRing.visible = on; clutter.forEach(o => o.visible = on); scene.fog.density = on ? .0012 : .006;
     r1.position.set(0, on ? PLAIN - 1 : -20, on ? -1800 : -260); r2.position.set(0, on ? PLAIN - 1 : -20, on ? 1800 : 240);
   };
+  const horizon = [];
   for (let i = 0; i < 4; i++) {
     const hills = ridge(3100, 116 + i * 9, '#685266', 21 + i, { f: .015, ppm: .35 });
     hills.rotation.y = i * Math.PI / 2; hills.translateZ(-1550); hills.position.y = PLAIN - 2;
-    scene.add(hills); clutter.push(hills);
+    scene.add(hills); clutter.push(hills); horizon.push(hills);
   }
   // far hills, wide enough to fill the view from the summit
   r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 }); scene.add(r1);
@@ -267,11 +270,38 @@ export function buildSummit() {
   const auraL = new THREE.PointLight('#ffe8c0', 0, 30, 1.5); scene.add(auraL);
   const trail = particles(120, (i, t, o) => { const R = mulberry(i * 7 + 3), ph = R(), j = [R() - .5, R() - .5, R() - .5], age = (t * .6 + ph) % 1, src = riderAt(t - age * 1.6); o.x = src.x + j[0] * 2 * age; o.y = src.y + 2 + j[1] * 2 * age; o.z = src.z + j[2] * 2; o.s = .25 * (1 - age); o.a = t > T.rise ? (1 - age) * .9 : 0; o.r = 1; o.g = .9; o.b = .7; }, { soft: 1 }); scene.add(trail);
 
+  // The ride takes place in daylight. The final ascent cutscene still starts at sunset.
+  let morning = false;
+  function setMorning(on) {
+    if (morning === on) return;
+    morning = on;
+    L.key.color.set(on ? '#fff2d8' : '#ffa070');
+    L.key.position.set(-40, on ? 35 : 10, 20);
+    L.hemi.color.set(on ? '#d4ecff' : '#8a7ab8');
+    L.hemi.groundColor.set(on ? '#a19b78' : '#3a2430');
+    SK.u.moonDir.value.set(-1, on ? .58 : .03, -.4).normalize();
+    SK.u.moonCol.value.set(on ? '#fff6d5' : '#ffd8a8');
+    me.material.color.set(on ? '#e4ffff' : '#ffffff');
+    if (on) me.material.userData.stoneTint.setRGB(.91,.82,1.55);
+    else me.material.userData.stoneTint.setScalar(1);
+    rockM.color.set(on ? '#84847b' : '#8a7a68');
+    for (const hill of [...horizon, r1, r2]) {
+      if (on) hill.material.color.setRGB(.42, 1.42, 1.18);
+      else hill.material.color.setScalar(1);
+    }
+    seaMat.color.set(on ? '#aaffff' : '#ffffff');
+  }
   function update(t, sh, cam, post, renderer) {
     const lt = t - sh.a, dusk = ss(seg(lt, 2, 11));
-    SK.u.top.value.set('#2a2c68').lerp(new THREE.Color('#0c0e2a'), dusk); SK.u.mid.value.set('#b05a78').lerp(new THREE.Color('#3a2a58'), dusk); SK.u.hor.value.set('#ffb07a').lerp(new THREE.Color('#b0606a'), dusk);
+    if (morning) {
+      SK.u.top.value.set('#307fbe'); SK.u.mid.value.set('#63afe6'); SK.u.hor.value.set('#ffe6b9');
+      scene.fog.color.set('#90b5c3');
+    } else {
+      SK.u.top.value.set('#2a2c68').lerp(new THREE.Color('#0c0e2a'), dusk); SK.u.mid.value.set('#b05a78').lerp(new THREE.Color('#3a2a58'), dusk); SK.u.hor.value.set('#ffb07a').lerp(new THREE.Color('#b0606a'), dusk);
+      scene.fog.color.set('#8a5a70').lerp(new THREE.Color('#2a2440'), dusk);
+    }
     ST.material.uniforms.k.value = dusk; ST.material.uniforms.t.value = t;
-    L.key.intensity = lerp(2.6, 1.0, dusk); L.hemi.intensity = lerp(1.5, 1.0, dusk); scene.fog.color.set('#8a5a70').lerp(new THREE.Color('#2a2440'), dusk);
+    L.key.intensity = lerp(2.6, 1.0, dusk); L.hemi.intensity = lerp(1.5, 1.0, dusk);
     // orbit half-way round, then tilt up after the rising light
     const p = riderAt(t), up = ss(seg(t, T.rise, sh.b)), a = lerp(-.7, 1.0, ss(seg(lt, 0, 9))), R = lerp(24, 30, up);
     cam.position.set(Math.sin(a) * R, lerp(7, 4, up), Math.cos(a) * R); cam.fov = lerp(34, 40, up); cam.updateProjectionMatrix();
@@ -292,5 +322,5 @@ export function buildSummit() {
     post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.3;
     return { subj };
   }
-  return { scene, landscape, update, rider, S, solids, L, groves, landmarks, setPlay };   // used by the game
+  return { scene, landscape, update, rider, S, solids, L, groves, landmarks, setPlay, setMorning };   // used by the game
 }
