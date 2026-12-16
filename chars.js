@@ -1,6 +1,6 @@
 // Pixel characters for Thánh Gióng: drawn pixel by pixel (3/4 side view facing right), one frame per pose → atlas → lit billboard
 import * as THREE from 'three';
-import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797387158';
+import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797390287';
 
 export const SPX = 1 / 30;   // character pixel → metres
 const R = (cols) => ramp(cols, .22);
@@ -28,6 +28,8 @@ const C = {
   fire: ramp(['#b3260e', '#f0561a', '#ff9a2a', '#ffd35a', '#fff6c8'], .3),
   basket: R(['#3a2a14', '#6a5028', '#9a7c44', '#c4a868']),
   rice: R(['#bab4a2', '#dcd6c6', '#f6f2e6']),
+  pinkTop: R(['#4a1a22', '#7e2a38', '#b44a58', '#d8707a']),
+  whiteTop: R(['#5a5448', '#8a8474', '#b8b2a0', '#dcd6c4']),
 };
 const INK = hex('#1a1016');
 
@@ -118,6 +120,10 @@ function hat(P, kind, hx, hy, r, k, p) {
     P.ellipse(hx - r * .1, hy - r * .4, r * 1.12, r * .9, (x, y) => C.steel(.45 + (x - hx) / r * .35, x, y));
     P.rect(Math.round(hx - r * 1.2), Math.round(hy - r * .05), Math.round(r * 2.3), Math.max(1, Math.round(k)), C.gold(.6, 0, 0));
     P.poly([[hx - r * .2, hy - r * 1.2], [hx + r * .2, hy - r * 1.3], [hx - r * 1.6, hy - r * 2.4 - (p.hem ?? 0)], [hx - r * 1.9, hy - r * 1.6]], (x, y) => C.red(.6, x, y));
+  } else if (kind === 'hairG' || kind === 'bun') {   // grey-haired elder / young woman: hair drawn back into a bun
+    const H = kind === 'hairG' ? C.hairG : C.hairK;
+    P.ellipse(hx - r * .2, hy - r * .5, r * 1.02, r * .72, (x, y) => H(.5, x, y));
+    P.ellipse(hx - r * 1.05, hy - r * .55, r * .55, r * .5, (x, y) => H(.75, x, y));
   } else if (kind === 'hairK') {
     P.ellipse(hx - r * .2, hy - r * .5, r * 1.02, r * .7, (x, y) => C.hairK(.5, x, y));
     P.ellipse(hx - r * .9, hy - r * .9, r * .45, r * .4, (x, y) => C.hairK(.7, x, y));
@@ -142,6 +148,15 @@ function prop(P, E, kind, p, o) {
     const up = p.arm === 'raise' || p.arm === 'up';
     if (up) th(P, hX - 10 * k, hY + 10 * k, hX + 8 * k, hY - 12 * k, Math.max(2, Math.round(2 * k)), (x, y, u) => C.iron(.3 + u * .5, x, y));
     else th(P, hX, hY + 22 * k, hX, hY - 20 * k, Math.max(2, Math.round(2 * k)), (x, y, u) => C.iron(.6 - u * .3, x, y));
+  } else if (kind === 'stick') {   // an elder's walking stick, from the hand to the ground
+    th(P, hX, hY - 2 * k, hX + 2 * k, o.gy, Math.max(1, Math.round(k)), C.wood(.55, 0, 0));
+  } else if (kind === 'hoe') {   // over the shoulder, the blade behind
+    th(P, hX + 3 * k, hY - 3 * k, hX - 15 * k, hY + 9 * k, Math.max(1, Math.round(k)), C.wood(.55, 0, 0));
+    P.rect(Math.round(hX - 17 * k), Math.round(hY + 8 * k), Math.round(3 * k), Math.round(5 * k), C.iron(.6, 0, 0));
+  } else if (kind === 'hammer') {   // raised overhead, or brought down in front
+    const up = p.arm === 'raise', ex = up ? hX - 3 * k : hX + 7 * k, ey = up ? hY - 8 * k : hY + 3 * k;
+    th(P, hX, hY, ex, ey, Math.max(1, Math.round(k)), C.wood(.5, 0, 0));
+    P.rect(Math.round(ex - 2 * k), Math.round(ey - 1.5 * k), Math.round(4 * k), Math.round(3 * k), C.iron(.55, 0, 0));
   } else if (kind === 'scroll') {
     P.rect(hX - 1, hY - 2 * k, Math.round(2 * k), Math.round(6 * k), C.rice(.8, 0, 0)); P.rect(hX - 1, hY - 2 * k, Math.round(2 * k), 1, C.gold(.8, 0, 0));
   } else if (kind === 'torch' && p.arm === 'torch') {
@@ -282,6 +297,17 @@ const KINDS = {
     frames: { idle: { arm: 'carry' }, ...W4({ arm: 'carry' }), cheer: { arm: 'up', mouth: 1 }, watch: { arm: 'low' } } },
   villager3: { FW: 40, FH: 54, spec: { top: C.olive, legs: C.pants, hat: 'hairK' },
     frames: { idle: { arm: 'low' }, ...W4({ arm: 'low' }), cheer: { arm: 'up', mouth: 1 }, watch: { arm: 'low' } } },
+  // more of Phù Đổng, with nothing to carry: an elder, a young woman, a farmer, a child, a builder
+  elder: { FW: 40, FH: 54, spec: { top: C.indigo, robe: 1, legs: C.black, hat: 'hairG', prop: 'stick', k: .95 },
+    frames: { idle: { arm: 'staff' }, ...W4({ arm: 'staff' }), cheer: { arm: 'staff', mouth: 1, bob: 1 }, watch: { arm: 'staff', bow: 1 } } },
+  girl: { FW: 40, FH: 54, spec: { top: C.pinkTop, robe: 1, legs: C.skirt, hat: 'bun', k: .92 },
+    frames: { idle: { arm: 'low' }, ...W4({ arm: 'low' }), cheer: { arm: 'up', mouth: 1 }, watch: { arm: 'fwd' } } },
+  farmer: { FW: 44, FH: 54, spec: { top: C.whiteTop, legs: C.pants, hat: 'non', prop: 'hoe' },
+    frames: { idle: { arm: 'carry' }, ...W4({ arm: 'carry' }), cheer: { arm: 'carry', mouth: 1, bob: 1 }, watch: { arm: 'carry' } } },
+  child: { FW: 30, FH: 40, spec: { top: C.red, legs: C.pants, hat: 'knot', k: .68 },
+    frames: { idle: { arm: 'low' }, ...W4({ arm: 'low' }), cheer: { arm: 'up', mouth: 1 }, watch: { arm: 'low' } } },
+  builder: { FW: 44, FH: 56, spec: { top: C.brownTop, legs: C.pants, hat: 'non', prop: 'hammer', sleeve: false },
+    frames: { idle: { arm: 'low' }, ...W4({ arm: 'low' }), cheer: { arm: 'up', mouth: 1 }, watch: { arm: 'low' }, hammer0: { arm: 'raise' }, hammer1: { arm: 'fwd', bow: 1 } } },
   soldier: { FW: 36, FH: 60, spec: { top: C.leather, legs: C.leather, hat: 'helm', prop: 'spear', belt: C.bronze },
     frames: { idle: { arm: 'spear' }, ...W4({ arm: 'spear' }), recoil: { arm: 'up', bow: 0 } } },
   soldierDown: { FW: 44, FH: 20, custom: (P, E, p, FW, FH) => {   // fallen invader

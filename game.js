@@ -1,20 +1,21 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797387158';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797387158';
-import { buildField } from './field.js?v=1797387158';
-import { buildHouse } from './house.js?v=1797387158';
-import { buildVillage } from './village.js?v=1797387158';
-import { buildBattle } from './battle.js?v=1797387158';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797387158';
-import { buildVillagePlan } from './villageplan.js?v=1797387158';
-import { particles } from './fx.js?v=1797387158';
-import { drawOverlay, overlayReady } from './ui.js?v=1797387158';
-import { K, faceAll, bamboo } from './common.js?v=1797387158';
-import { glow } from './px.js?v=1797387158';
-import { loadFighter } from './fighter.js?v=1797387158';
-import { makeChar } from './chars.js?v=1797387158';
+import { makePost } from './post_ts.js?v=1797390287';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797390287';
+import { buildField } from './field.js?v=1797390287';
+import { buildHouse } from './house.js?v=1797390287';
+import { buildVillage } from './village.js?v=1797390287';
+import { buildBattle } from './battle.js?v=1797390287';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797390287';
+import { buildVillagePlan } from './villageplan.js?v=1797390287';
+import { particles } from './fx.js?v=1797390287';
+import { drawOverlay, overlayReady } from './ui.js?v=1797390287';
+import { K, faceAll, bamboo } from './common.js?v=1797390287';
+import { glow } from './px.js?v=1797390287';
+import { loadFighter } from './fighter.js?v=1797390287';
+import { buildTemple } from './temple.js?v=1797390287';
+import { makeChar } from './chars.js?v=1797390287';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -228,16 +229,16 @@ const hidePrint = on => { printHidden = on; field.fp.position.set(on ? PRINT.x -
 // villagers: walk their paths, stop and turn to her when she is near; Tâm knows about the footprint
 // positions are plan coordinates (villageplan.js), placed with the field set's transform
 const NPCS = [
-  { kind: 'villager3', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'It’s hidden in the bamboo thicket in the far corner of the paddy, on your left as you go out of the gate.', 'The way in is round the far side. Go and see it for yourself!'] },
+  { kind: 'farmer', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'It’s hidden in the bamboo thicket in the far corner of the paddy, on your left as you go out of the gate.', 'The way in is round the far side. Go and see it for yourself!'] },
   { kind: 'villager', name: 'Mrs. Hoa', path: [[-14, 3.7], [-22, 3.7]], lines: ['The rice is heavy this year. Heaven is kind to Phù Đổng.'] },
   { kind: 'villager2', name: 'Mr. Bảo', path: [[-12.3, -17], [-12.3, -3]], lines: ['Traders say invaders are gathering beyond the river…', 'May the King keep us safe.'] },
-  { kind: 'villager2', name: 'Mrs. Lan', path: [[-12.3, 9], [-12.3, 21]], lines: ['Good morning, Grandmother! Off to the fields so early?'] },
-  { kind: 'villager', name: 'Old Phúc', path: [[10.2, -11], [10.2, 20]], lines: ['My buffalo wandered off again.', 'If you see him, send him home!'] },
-  { kind: 'villager3', name: 'Mr. Đức', path: [[-10, -12.75], [8, -12.75]], lines: ['I’m patching my roof before the rains come.', 'Shall I look at yours too, Grandmother?'] },
-  { kind: 'villager', name: 'Miss Thảo', path: [[13, 21.8], [-2, 21.8]], lines: ['The well water is so cold this morning!'] },
+  { kind: 'girl', name: 'Mrs. Lan', path: [[-12.3, 9], [-12.3, 21]], lines: ['Good morning, Grandmother! Off to the fields so early?'] },
+  { kind: 'elder', name: 'Old Phúc', path: [[10.2, -11], [10.2, 20]], lines: ['My buffalo wandered off again.', 'If you see him, send him home!'] },
+  { kind: 'builder', name: 'Mr. Đức', path: [[-10, -12.75], [8, -12.75]], lines: ['I’m patching my roof before the rains come.', 'Shall I look at yours too, Grandmother?'] },
+  { kind: 'girl', name: 'Miss Thảo', path: [[13, 21.8], [-2, 21.8]], lines: ['The well water is so cold this morning!'] },
   { kind: 'villager2', name: 'Mrs. Mai', at: [-19, 14], lines: ['Come by later, Grandmother. I’m making sticky rice cakes.'] },
   { kind: 'villager3', name: 'Mrs. Cúc', at: [2.5, -5.4], lines: ['You look tired, Grandmother. Don’t work too hard in the fields today.'] },
-  { kind: 'villager', name: 'Young Hùng', path: [[-21, 5.5], [-13.5, 5.5]], lines: ['They say a giant once walked these hills.', 'My grandfather swore it was true!'] },
+  { kind: 'child', name: 'Young Hùng', path: [[-21, 5.5], [-13.5, 5.5]], lines: ['They say a giant once walked these hills.', 'My grandfather swore it was true!'] },
 ].map(d => ({ ...d, at: d.at && toField(...d.at), path: d.path?.map(([x, z]) => toField(x, z)) }))
   .map(d => { const c = makeChar(d.kind); field.scene.add(c.root); const [x, z] = d.at ?? d.path[0]; return { ...d, c, pos: new THREE.Vector3(x, 0, z), seg: 1, wait: 0, walk: 0, flip: false }; });
 const TALK_R = 2.2, FIND_TAM = 'Find Farmer Tâm at the village gate. Something happened this morning.';
@@ -290,7 +291,7 @@ function act1() {
       hint(told ? 'Find the footprint in the bamboo thicket, in the far corner of the paddy' : FIND_TAM);
       talking = null; return say(null);
     }
-    const n = nearestNpc(p); if (n) { talking = n; line = 0; say(n, 0); hint(''); }
+    const n = nearestNpc(p); if (n) { talking = Math.random() < .12 ? { name: n.name, pos: n.pos, lines: ['Duma, why touch me?'] } : n; line = 0; say(talking, 0); hint(''); }   // now and then, a villager who'd rather not
   };
   play = dt => {
     moveNpcs(dt, p, talking);
@@ -397,7 +398,7 @@ function choose(opts, refuse = []) {   // refuse: options that lead nowhere; pic
 }
 
 // the cast beyond the film's: the mother on her feet, villagers who come out to hear the envoy
-const momW = makeChar('woman'), folk = ['villager3', 'villager2', 'villager', 'villager', 'villager3'].map(k => makeChar(k));
+const momW = makeChar('woman'), folk = ['villager3', 'elder', 'farmer', 'girl', 'child'].map(k => makeChar(k));
 [momW, ...folk].forEach(c => { c.root.visible = false; house.scene.add(c.root); });
 const actor = (c, o = {}) => ({ c, x: 0, z: 0, on: false, frame: 'idle', face: null, walk: 0, to: null, ...o });
 const A = { env: actor(house.env), mom: actor(momW), folk: folk.map(c => actor(c, { frame: 'watch' })) };
@@ -450,7 +451,7 @@ function drawStage(dt) {
 }
 
 // the next dusk, in the village (village.js, before its first cooking fire): the mother asks the neighbours for help
-const vMom = makeChar('woman'), vFolk = ['villager3', 'villager2', 'villager', 'villager3', 'villager'].map(k => makeChar(k));
+const vMom = makeChar('woman'), vFolk = ['elder', 'girl', 'farmer', 'villager3', 'child'].map(k => makeChar(k));
 [vMom, ...vFolk].forEach(c => { c.root.visible = false; village.scene.add(c.root); });
 const VA = { mom: actor(vMom), folk: vFolk.map(c => actor(c, { frame: 'watch' })) };   // folk[0] is Old Phúc, folk[1] Mrs. Hoa
 const vp = (x, z, y) => { const [wx, wz] = village.at(x, z); return y == null ? [wx, wz] : [wx, y, wz]; };   // village plan → world
@@ -729,13 +730,14 @@ const STONES = [
   { name: 'BANNER', verb: 'look at the banner', lines: ['An invader’s banner, dropped in the retreat. Someone has scrawled across it in charcoal: “skill issue”.'] },
 ];
 // the world's scripted scenes: the village (VIL) welcomes him home, and later builds his temple
-const hMom = makeChar('woman'), hFolk = ['villager3', 'villager2', 'villager', 'villager3', 'villager', 'villager2', 'villager', 'villager3'].map(k => makeChar(k));
+const hMom = makeChar('woman'), hFolk = ['elder', 'girl', 'farmer', 'child', 'villager3', 'girl', 'villager', 'child'].map(k => makeChar(k));
 [hMom, ...hFolk].forEach(c => { c.root.visible = false; summit.scene.add(c.root); });
 const HA = { mom: actor(hMom), folk: hFolk.map(c => actor(c, { frame: 'cheer' })) };
 const wy = (x, z, y = 0) => [x, PY + y, z];   // a world point on the plain
 let homeRider = null;   // where the giant stands in these scenes (world), or null
+const TA = [];   // more cast for these scenes (the temple's builders and porters)
 function drawWorldStage(dt, extra) {
-  const cast = [HA.mom, ...HA.folk];
+  const cast = [HA.mom, ...HA.folk, ...TA];
   stepCast(cast, dt);
   frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
     aimStage(); worldLight(); summit.scene.fog.density = .0012; guide.visible = false;
@@ -748,7 +750,7 @@ function drawWorldStage(dt, extra) {
   }, true);
   ov.clearRect(0, 0, W, H);
 }
-const endCast = () => { for (const a of [HA.mom, ...HA.folk]) { a.on = false; a.to = null; a.c.root.visible = false; } homeRider = null; battle.rider.root.visible = true; };
+const endCast = () => { for (const a of [HA.mom, ...HA.folk, ...TA]) { a.on = false; a.to = null; a.c.root.visible = false; } homeRider = null; battle.rider.root.visible = true; };
 async function homecoming() {
   play = null; attack = null; scripted = true; $('hud').style.display = 'none'; hint(''); keysLine(''); document.exitPointerLock();
   await fade(1, 800);
@@ -771,34 +773,55 @@ async function homecoming() {
   hint('Peace returned to Văn Lang. But Gióng did not stay long among men…'); await wait(3.6); hint('');
   scripted = false; summitAct(false, null, false, true);
 }
-// after he rises: the village builds his temple between their gate and the battlefield
+// after he rises: the village builds his temple (temple.js) between their gate and the battlefield, in a cartoon timelapse
 const TEMPLE = new THREE.Vector3(-38, PY, 1024);
-const temple = (() => {
-  const g = new THREE.Group(), M = c => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true });
-  const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-  add(new THREE.BoxGeometry(11, .8, 8.5), M('#8a8070'), 0, .4, 0);                              // stone platform
-  add(new THREE.BoxGeometry(8, 3.2, 5.6), M('#8a3424'), 0, 2.4, 0);                             // red hall
-  add(new THREE.ConeGeometry(6.6, 2.4, 4), M('#3a2c2a'), 0, 5.2, 0, Math.PI / 4).scale.set(1, 1, .72);   // lower roof
-  add(new THREE.ConeGeometry(4, 1.9, 4), M('#4a3430'), 0, 6.9, 0, Math.PI / 4).scale.set(1, 1, .72);     // upper roof
-  for (const x of [-3, 3]) add(new THREE.BoxGeometry(.5, 3.4, .5), M('#6a2418'), x, 1.7, 6.2);           // the gate's posts
-  add(new THREE.BoxGeometry(7.4, .5, .7), M('#3a2c2a'), 0, 3.6, 6.2);                           // and its beam
-  for (const x of [-2.2, 2.2]) { const l = glow('#ffb060', 1, 1.2); l.position.set(x, 2.6, 2.9); g.add(l); }   // lanterns at the door
-  g.position.copy(TEMPLE); g.rotation.y = Math.PI; g.visible = false; summit.scene.add(g); return g;
-})();
+const temple = buildTemple(); temple.position.copy(TEMPLE); temple.visible = false; summit.scene.add(temple);
+temple.userData.rider.mesh.material.emissiveIntensity = 0;   // bronze doesn't glow
+const builders = [...Array(6)].map(() => actor(makeChar('builder'))), porters = ['villager', 'villager2', 'farmer', 'villager'].map(k => actor(makeChar(k)));
+[...builders, ...porters].forEach(a => { a.c.root.visible = false; summit.scene.add(a.c.root); });
+TA.push(...builders, ...porters);
+const dust = [...Array(10)].map(() => { const d = glow('#d8c8a0', 3, 1); d.visible = false; summit.scene.add(d); return { d, t: -9 }; });
 async function templeScene() {
-  scripted = true; toWorld(); temple.visible = true; temple.scale.y = .02;
-  Object.assign(HA.mom, { on: true, x: TEMPLE.x - 5, z: TEMPLE.z - 9, frame: 'look', face: [TEMPLE.x, TEMPLE.z] });
-  HA.folk.forEach((f, i) => { const a = i / 8 * Math.PI - Math.PI, r = 9 + (i % 2) * 2; Object.assign(f, { on: true, x: TEMPLE.x + Math.cos(a) * r, z: TEMPLE.z + Math.sin(a) * r * .8, frame: 'watch', face: [TEMPLE.x, TEMPLE.z] }); });
-  const t0 = clock;
-  stage.cam = [wy(TEMPLE.x + 14, TEMPLE.z - 20, 8), wy(TEMPLE.x, TEMPLE.z, 3), 38]; stage.subj = () => wy(TEMPLE.x, TEMPLE.z, 3);
+  scripted = true; toWorld(); temple.visible = true;
+  const parts = temple.userData.parts, at = (x, z) => [TEMPLE.x + x, TEMPLE.z + z], PILE = at(-15, 12);
+  parts.forEach(o => { o.userData.s0 ??= o.scale.clone(); o.visible = false; o.userData.pop = null; });
+  temple.userData.hallLamp.intensity = 0;
+  Object.assign(HA.mom, { on: true, x: TEMPLE.x - 6, z: TEMPLE.z + 16, frame: 'look', face: at(0, 0) });
+  HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: TEMPLE.x - 12 + i * 3, z: TEMPLE.z + 19 + (i % 2) * 1.5, frame: 'watch', face: at(0, 0) }));
+  builders.forEach((b, i) => Object.assign(b, { on: true, x: TEMPLE.x - 10 + i * 4, z: TEMPLE.z + 3 + (i % 2) * 2, frame: 'hammer0', face: at(-10 + i * 4, 0) }));
+  const fetch = a => { a.to = [...(a.carry ? PILE : at(-8 + Math.random() * 16, 4 + Math.random() * 3)), 11, () => { a.carry = !a.carry; fetch(a); }]; };   // to the timber pile and back, at a run
+  porters.forEach((a, i) => { Object.assign(a, { on: true, x: PILE[0] + i, z: PILE[1], carry: false, frame: 'idle' }); fetch(a); });
+  stage.cam = [wy(TEMPLE.x + 10, TEMPLE.z + 34, 7.5), wy(TEMPLE.x, TEMPLE.z - 2, 5), 40]; stage.subj = () => wy(TEMPLE.x, TEMPLE.z, 4);
+  let tb = Infinity, done = false, dolly = -1;
   play = dt => drawWorldStage(dt, () => {
-    const k = Math.min(1, (clock - t0) / 7); temple.scale.y = .02 + .98 * k * k * (3 - 2 * k);   // it rises as they build
-    const a = (clock - t0) * .05; stage.cam[0] = wy(TEMPLE.x + Math.sin(a) * 24, TEMPLE.z - Math.cos(a) * 24, 8);
+    const u = Math.min(1, (clock - tb) / 12), building = u >= 0 && u < 1;
+    for (const o of parts) {   // each part pops in when its turn comes, overshooting, with a puff of dust
+      if (!o.visible && u >= o.userData.at) { o.visible = true; o.userData.pop = clock; const d = dust.find(d => clock - d.t > .6); if (d) { d.t = clock; o.getWorldPosition(d.d.position).y += 2; } }
+      const k = o.userData.pop == null ? 1 : Math.min(1, (clock - o.userData.pop) / .35), e = 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);   // ease out with overshoot
+      o.scale.copy(o.userData.s0).multiplyScalar(Math.max(.001, e));
+    }
+    for (const d of dust) { const k = (clock - d.t) / .6; d.d.visible = k < 1; d.d.scale.setScalar(3 + k * 6); d.d.material.opacity = .7 * (1 - k); }
+    if (building) {   // days fly past: the sun wheels, builders hammer at double speed
+      const day = .5 + .5 * Math.sin((clock - tb) * 2.2);
+      summit.L.key.intensity = .7 + 2.4 * day; summit.L.hemi.intensity = 1 + 1.3 * day; renderer.toneMappingExposure = 1.05 + .45 * day;   // nights dim, not dark: the building stays watchable
+      hint(`Day ${1 + Math.floor(u * 365)}`);
+      builders.forEach((b, i) => b.frame = Math.floor(clock * 14 + i) % 2 ? 'hammer0' : 'hammer1');
+    } else if (!done) builders.forEach(b => b.frame = 'watch');
+    for (const f of temple.userData.flags) f.userData.cloth.rotation.y = Math.sin(clock * 3 + f.position.x) * .25;   // flags stir
+    temple.userData.rider.face(camera, true);
+    if (dolly >= 0) {   // through the middle arch to the statue in the hall
+      const k = Math.min(1, (clock - dolly) / 6), e = k * k * (3 - 2 * k);
+      stage.cam = [wy(TEMPLE.x + 10 * (1 - e), TEMPLE.z + 34 - 34.5 * e, 7.5 - 4.9 * e), wy(TEMPLE.x, TEMPLE.z - 2 - 8.5 * e, 5 - 2.1 * e), 40 - 6 * e];   // ends in the middle arch, the whole statue in view
+      stage.subj = () => wy(TEMPLE.x, TEMPLE.z - 10.5 * e, 4 - 1.2 * e); temple.userData.hallLamp.intensity = 5 * e;
+    }
   });
   playMix(bar(6), bar(8), true); await fade(0, 900);
-  hint('The people of Phù Đổng never forgot the boy who saved them.'); await wait(3.5);
-  hint('Near the field where he rode out to battle, they built a temple in his name.'); await wait(4);
+  hint('The people of Phù Đổng never forgot the boy who saved them.'); await wait(3);
+  tb = clock; await wait(12.4);
+  done = true; porters.forEach(a => { a.to = null; a.frame = 'cheer'; a.face = at(0, 0); }); builders.forEach(b => b.frame = 'cheer');
   HA.folk.forEach(f => f.frame = 'cheer'); HA.mom.frame = 'reach';
+  hint('Near the field where he rode out to battle, they built a temple in his name.'); await wait(4);
+  dolly = clock; hint('Inside, a small bronze Gióng still rears on his iron horse.'); await wait(6.5);
   hint('And every spring, at the Gióng festival, they honour him still.'); await wait(4);
   hint(''); await fade(1, 900); play = null; endCast(); temple.visible = false; scripted = false;
   theEnd();
