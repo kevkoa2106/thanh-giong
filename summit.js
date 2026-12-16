@@ -1,13 +1,13 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797379954';
-import { bannerTex } from './battle.js?v=1797379954';
-import { mesh, ridge } from './kit.js?v=1797379954';
-import { sky, stars, particles } from './fx.js?v=1797379954';
-import { makeChar } from './chars.js?v=1797379954';
-import { K, tree, faceAll, rig } from './common.js?v=1797379954';
-import { T, SHOTS } from './story.js?v=1797379954';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797379954';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797380243';
+import { bannerTex } from './battle.js?v=1797380243';
+import { mesh, ridge } from './kit.js?v=1797380243';
+import { sky, stars, particles } from './fx.js?v=1797380243';
+import { makeChar } from './chars.js?v=1797380243';
+import { K, tree, faceAll, rig } from './common.js?v=1797380243';
+import { T, SHOTS } from './story.js?v=1797380243';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797380243';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -28,6 +28,10 @@ const nearRoute = (x, z, w) => ROUTE.slice(1).some((b, i) => {   // within w of 
 });
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const PLAIN = -MT.H - MT.bands.reduce((s, b) => s + b[1], 0);   // the plain's height, from the foot outward
+// the ground as drawn and ridden: hAt in ledges STEP high, each rising in a short steep riser (pixel-art terrain is stepped, not smooth);
+// STEP divides the plain's depth, so the plain and the summit are both ledges. The horse's steepness test still reads the smooth hAt
+const STEP = -PLAIN / 60;
+export const hGround = (x, z) => { const v = hAt(x, z) / STEP, f = Math.floor(v); return (f + sstep(.55, 1, v - f)) * STEP; };
 export function hAt(x, z) {
   const r = Math.hypot(x, z); if (r <= 7) return 0;
   const th = Math.atan2(z, x), u = Math.min(1, (r - 7) / (MT.R0 - 7));
@@ -44,7 +48,7 @@ export function hAt(x, z) {
 const seam = (f, x, y, w, h) => { const u = x / w, v = y / h; return f(x, y) * (1 - u) * (1 - v) + f(x - w, y) * u * (1 - v) + f(x, y - h) * (1 - u) * v + f(x - w, y - h) * u * v; };
 function terrainMat() {
   const N = 384, G = ramp(['#26361a', '#3a5024', '#506a30', '#6a863e', '#88a250']), D = ramp(['#343a1c', '#454c24', '#585e30']);   // bare earth: dark olive, so the warm sunset can't turn it red
-  const Rk = ramp(['#2e2620', '#483c32', '#635446', '#7e6c5a', '#9c8872', '#b8a68e']);
+  const Rk = ramp(['#2a2a22', '#3e3c30', '#555140', '#6c6650', '#847c62', '#9c9478']);   // olive-grey stone: the pink sunset can't turn it pink
   const grass = new PX(N, N), rock = new PX(N, N);
   grass.fill((x, y) => {
     const m = seam((a, b) => fbm(a * .03, b * .03, 3), x, y, N, N), t = seam((a, b) => fbm(a * .22, b * .22, 5), x, y, N, N);
@@ -58,14 +62,17 @@ function terrainMat() {
     return Rk(v, x, y);
   });
   const gT = texOf(grass.done(), { mip: true, repeat: [1, 1] }), rT = texOf(rock.done(), { mip: true, repeat: [1, 1] });
-  const m = new THREE.MeshStandardMaterial({ map: gT, roughness: .95, metalness: 0, vertexColors: true });
+  const m = new THREE.MeshStandardMaterial({ map: gT, roughness: .95, metalness: 0, vertexColors: true, flatShading: true });
   m.userData.tile = N / PPM;
-  m.onBeforeCompile = sh => {   // the steeper, the more rock (by the world-space normal)
+  // pixel-art terrain: each face is grass or rock by its own slope (ledge tops grass, risers and cliffs rock), colour patches in
+  // steps, and flat-shaded faces so the light falls in facets rather than a smooth gradient
+  m.onBeforeCompile = sh => {
     sh.uniforms.rockMap = { value: rT };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize(mat3(modelMatrix) * objectNormal).y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying float vUp;')
-      .replace('#include <map_fragment>', 'diffuseColor *= mix(texture2D(rockMap, vMapUv), texture2D(map, vMapUv), smoothstep(.6, .8, vUp));');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying vec3 vWP;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= floor(vColor * 6. + .5) / 6.;')
+      .replace('#include <map_fragment>', 'float up = normalize(cross(dFdx(vWP), dFdy(vWP))).y;\n  diffuseColor *= abs(up) > .88 ? texture2D(map, vMapUv) : texture2D(rockMap, vMapUv);');
   };
   return m;
 }
@@ -76,24 +83,21 @@ export function buildSummit() {
   const ST = stars(700, 9); scene.add(ST);
   const L = rig(scene, { keyCol: '#ffa070', keyI: 2.0, keyPos: [-40, 10, 20], hemiTop: '#8a7ab8', hemiBot: '#3a2430', hemiI: 1.1, shadowBox: 25, fillCol: '#ffd8c0', fillI: 2.2 });
   // the mountain (hAt): grass on the gentle slopes, rock where it is steep; pines scattered on the grass
-  const pos = [], K = 130, NS = 200, R = MT.Rmax;
-  const ringR = k => R * Math.pow(k / K, 1.6), vtx = (k, j) => { const r = ringR(k), a = j / NS * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a); return [x, hAt(x, z), z]; };
-  for (let k = 0; k < K; k++) for (let j = 0; j < NS; j++) {
-    const a = vtx(k, j), b = vtx(k, j + 1), c = vtx(k + 1, j), d = vtx(k + 1, j + 1);
-    pos.push(...a, ...b, ...c, ...b, ...d, ...c);   // counter-clockwise seen from above, so the ground faces up
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  const me = mesh(g, terrainMat(), { cast: false }), p = me.geometry.attributes.position, n = new Float32Array(p.count * 3), c = new Float32Array(p.count * 3);
+  const pos = [], idx = [], K = 260, NS = 720, R = MT.Rmax;
+  const ringR = k => R * Math.pow(k / K, 1.4);
+  for (let k = 0; k <= K; k++) for (let j = 0; j < NS; j++) { const r = ringR(k), a = j / NS * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a); pos.push(x, hGround(x, z), z); }
+  const at = (k, j) => k * NS + j % NS;
+  for (let k = 0; k < K; k++) for (let j = 0; j < NS; j++) idx.push(at(k, j), at(k, j + 1), at(k + 1, j), at(k, j + 1), at(k + 1, j + 1), at(k + 1, j));   // counter-clockwise seen from above, so the ground faces up
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const me = mesh(g, terrainMat(), { cast: false }), p = me.geometry.attributes.position, c = new Float32Array(p.count * 3);
   const col = new THREE.Color(), dry = new THREE.Color('#d8c080');
-  for (let v = 0; v < p.count; v++) {   // smooth normals from the slope; broad lighter, darker and drier patches
-    const x = p.getX(v), y = p.getY(v), z = p.getZ(v), e = .6;
-    const nx = hAt(x - e, z) - hAt(x + e, z), nz = hAt(x, z - e) - hAt(x, z + e), l = Math.hypot(nx, 2 * e, nz);
-    n.set([nx / l, 2 * e / l, nz / l], v * 3);
+  for (let v = 0; v < p.count; v++) {   // broad lighter, darker and drier patches (faces are flat-shaded: no normals needed)
+    const x = p.getX(v), y = p.getY(v), z = p.getZ(v);
     const patch = fbm(x * .018 + 40, z * .018, 7, 3), high = Math.min(1, Math.max(0, 1 + y / 90));
     col.setScalar(.7 + patch * .6).lerp(dry, Math.max(0, patch - .5) * .9 + high * .2);
     c.set([col.r, col.g, col.b], v * 3);
   }
-  me.geometry.setAttribute('normal', new THREE.BufferAttribute(n, 3)); me.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  me.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
   scene.add(me);
   { // the plain runs on to the horizon, so the far hills stand on ground
     const ring = new THREE.RingGeometry(R - 8, 3000, 96, 1).rotateX(-Math.PI / 2).toNonIndexed(), cnt = ring.attributes.position.count;
@@ -110,7 +114,7 @@ export function buildSummit() {
       const r = r0 + (Rn() - .5) * 16, a = a0 + (Rn() - .5) * 16 / r0, x = r * Math.cos(a), z = r * Math.sin(a);
       if (r < 14 || r > MT.R0 - 5 || !gentle(x, z) || nearRoute(x, z, 10)) continue;
       const kind = low && Rn() < .35 ? 'banyan' : 'pine', t = tree(kind, x, z, (kind === 'pine' ? 1.1 : .9) + Rn() * .6, solids.length % 6);   // six shared looks, not a texture per tree
-      t.position.y = hAt(x, z); scene.add(t); solids.push([x, z, kind === 'pine' ? .8 : 1.4]); if (groves.at(-1)?.[2] !== gi) groves.push([x, z, gi]);
+      t.position.y = hGround(x, z); scene.add(t); solids.push([x, z, kind === 'pine' ? .8 : 1.4]); if (groves.at(-1)?.[2] !== gi) groves.push([x, z, gi]);
     }
   }
   const rockG = new THREE.DodecahedronGeometry(1, 0), rp = rockG.attributes.position;
@@ -123,7 +127,7 @@ export function buildSummit() {
     const a = Rn() * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a);
     if (!gentle(x, z) || nearRoute(x, z, 8)) continue;
     const sc = .6 + Rn() * Rn() * 2.6;
-    q.position.set(x, hAt(x, z) + sc * .25, z); q.rotation.set(Rn() * .4, Rn() * 6.3, Rn() * .4); q.scale.setScalar(sc); q.updateMatrix();
+    q.position.set(x, hGround(x, z) + sc * .25, z); q.rotation.set(Rn() * .4, Rn() * 6.3, Rn() * .4); q.scale.setScalar(sc); q.updateMatrix();
     rocks.setMatrixAt(ri++, q.matrix); if (sc > 1) solids.push([x, z, sc * .9]);
   }
   rocks.castShadow = rocks.receiveShadow = true; scene.add(rocks);
@@ -134,7 +138,7 @@ export function buildSummit() {
   // a landmark beside each break in the cliffs, outer first: a shrine, a stone marker, an invader banner left behind
   const stoneM = new THREE.MeshStandardMaterial({ color: '#8a8478', roughness: 1, flatShading: true }), roofM = new THREE.MeshStandardMaterial({ color: '#7a3424', roughness: .8, flatShading: true });
   MT.bands.forEach(([bu, , a], i) => {
-    const rc = 7 + bu * (MT.R0 - 7), b = a + 8 / rc, x = Math.cos(b) * (rc + 6), z = Math.sin(b) * (rc + 6), y = hAt(x, z), g = new THREE.Group();
+    const rc = 7 + bu * (MT.R0 - 7), b = a + 8 / rc, x = Math.cos(b) * (rc + 6), z = Math.sin(b) * (rc + 6), y = hGround(x, z), g = new THREE.Group();
     if (i === 0) { g.add(mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2).translate(0, .8, 0), stoneM), mesh(new THREE.ConeGeometry(2.1, 1.4, 4).rotateY(Math.PI / 4).translate(0, 2.3, 0), roofM)); const l = glow('#ffb060', 1.2, 1); l.position.set(0, 1.2, 1.2); g.add(l); }
     else if (i === 1) g.add(mesh(new THREE.BoxGeometry(1.1, 3.4, .5).translate(0, 1.7, 0), stoneM), mesh(new THREE.BoxGeometry(1.6, .5, 1).translate(0, .25, 0), stoneM));
     else { const bn = billboard(bannerTex(7), 26 / 24 * 2.2, 70 / 24 * 2.2, { shadow: true }); bn.userData.face = 1; bn.rotation.z = .25; g.add(bn); }

@@ -1,18 +1,18 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797379954';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797379954';
-import { buildField } from './field.js?v=1797379954';
-import { buildHouse } from './house.js?v=1797379954';
-import { buildVillage } from './village.js?v=1797379954';
-import { buildBattle } from './battle.js?v=1797379954';
-import { buildSummit, hAt, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797379954';
-import { buildVillagePlan } from './villageplan.js?v=1797379954';
-import { particles } from './fx.js?v=1797379954';
-import { drawOverlay, overlayReady } from './ui.js?v=1797379954';
-import { K, faceAll, bamboo } from './common.js?v=1797379954';
-import { makeChar } from './chars.js?v=1797379954';
+import { makePost } from './post_ts.js?v=1797380243';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797380243';
+import { buildField } from './field.js?v=1797380243';
+import { buildHouse } from './house.js?v=1797380243';
+import { buildVillage } from './village.js?v=1797380243';
+import { buildBattle } from './battle.js?v=1797380243';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797380243';
+import { buildVillagePlan } from './villageplan.js?v=1797380243';
+import { particles } from './fx.js?v=1797380243';
+import { drawOverlay, overlayReady } from './ui.js?v=1797380243';
+import { K, faceAll, bamboo } from './common.js?v=1797380243';
+import { makeChar } from './chars.js?v=1797380243';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -710,7 +710,7 @@ function summitAct(atTop = false, from = null, out = false) {   // from: where h
   const go = () => {
     toWorld();
     const p = from ? from.clone() : out ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
-    p.y = hAt(p.x, p.z);
+    p.y = hGround(p.x, p.z);
     if (out) { foes = freshFoes(); kills = 0; farX = -26; }
     else if (!foes.length) { foes = freshFoes().map(f => ({ ...f, fled: true })); farX = 66; }   // straight here (debug): the battle is already won
     battle.setX(farX);
@@ -725,12 +725,11 @@ function summitAct(atTop = false, from = null, out = false) {   // from: where h
       const ox = p.x, oz = p.z, viewing = clock - view < 5;
       let moving = !viewing && walker(p, o, dt);
       if (moving) {   // the ground decides: too steep a rise and he stops
-        const ny = hAt(p.x, p.z);
-        if (ny - p.y > Math.hypot(p.x - ox, p.z - oz) * CLIMB) { p.x = ox; p.z = oz; moving = false; steep = clock; } else p.y = ny;
+        if (hAt(p.x, p.z) - hAt(ox, oz) > Math.hypot(p.x - ox, p.z - oz) * CLIMB) { p.x = ox; p.z = oz; moving = false; steep = clock; } else p.y = hGround(p.x, p.z);   // steepness by the smooth slope: the ledges are ridden over
       }
       if (moving) walk += dt;
       let r = Math.hypot(p.x, p.z);
-      if (r > 440) { p.x *= 440 / r; p.z *= 440 / r; r = 440; p.y = hAt(p.x, p.z); }   // the plain ends where the mountain's mesh does
+      if (r > 440) { p.x *= 440 / r; p.z *= 440 / r; r = 440; p.y = hGround(p.x, p.z); }   // the plain ends where the mountain's mesh does
       if (!top && r < 7) { top = true; view = clock; }   // at the top: look back over the land he came from
       if (out) {
         const lx = p.x - BO.x, lz = p.z - BO.z;
@@ -742,7 +741,7 @@ function summitAct(atTop = false, from = null, out = false) {   // from: where h
         to.copy(WAY[wi] ?? PINE).setY(0);
         for (const [gx, gz, gi] of summit.groves) {
           const d = Math.hypot(gx - p.x, gz - p.z);
-          if (d < 20 && !seen.has(gi) && (!flock || clock - flock.t > 4)) { seen.add(gi); flock = { x: gx, y: hAt(gx, gz), z: gz, t: clock, dx: (gx - p.x) / (d || 1), dz: (gz - p.z) / (d || 1) }; break; }
+          if (d < 20 && !seen.has(gi) && (!flock || clock - flock.t > 4)) { seen.add(gi); flock = { x: gx, y: hGround(gx, gz), z: gz, t: clock, dx: (gx - p.x) / (d || 1), dz: (gz - p.z) / (d || 1) }; break; }
         }
       }
       birds.userData.update(clock);
@@ -759,13 +758,13 @@ function summitAct(atTop = false, from = null, out = false) {   // from: where h
           const k = Math.min(1, (clock - view) / 2.5), e = k * k * (3 - 2 * k), d = Math.hypot(MID.x, MID.z);
           camera.position.set(-MID.x / d * 12 + 9, p.y + 9 + e * 12, -MID.z / d * 12); camera.fov = 40 - e * 18; camera.updateProjectionMatrix();   // beside the pine, closing in on the far plain
           camera.lookAt(new THREE.Vector3(p.x, p.y + 4, p.z).lerp(MID, e)); summit.scene.fog.density = .0011;
-        } else { summit.scene.fog.density = .0028; chase(p, 17, 4, p.y, [], dt, hAt); }
+        } else { summit.scene.fog.density = .0028; chase(p, 17, 4, p.y, [], dt, hGround); }
         worldLight();
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
         R.frame(moving ? (out ? 'gs' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
         battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
         drawFoes();
-        if (!close && !viewing) drawGuide(summit.scene, p, to, hAt, 1.6, clock, 4.5); else guide.visible = false;
+        if (!close && !viewing) drawGuide(summit.scene, p, to, hGround, 1.6, clock, 4.5); else guide.visible = false;
         const subj = viewing ? MID : new THREE.Vector3(p.x, p.y + 3, p.z); post.dof.focus = camera.position.distanceTo(subj);
         return { subj };
       }, true);
