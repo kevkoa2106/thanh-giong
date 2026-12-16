@@ -1,19 +1,19 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797385490';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797385490';
-import { buildField } from './field.js?v=1797385490';
-import { buildHouse } from './house.js?v=1797385490';
-import { buildVillage } from './village.js?v=1797385490';
-import { buildBattle } from './battle.js?v=1797385490';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797385490';
-import { buildVillagePlan } from './villageplan.js?v=1797385490';
-import { particles } from './fx.js?v=1797385490';
-import { drawOverlay, overlayReady } from './ui.js?v=1797385490';
-import { K, faceAll, bamboo } from './common.js?v=1797385490';
-import { glow } from './px.js?v=1797385490';
-import { makeChar } from './chars.js?v=1797385490';
+import { makePost } from './post_ts.js?v=1797386247';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797386247';
+import { buildField } from './field.js?v=1797386247';
+import { buildHouse } from './house.js?v=1797386247';
+import { buildVillage } from './village.js?v=1797386247';
+import { buildBattle } from './battle.js?v=1797386247';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797386247';
+import { buildVillagePlan } from './villageplan.js?v=1797386247';
+import { particles } from './fx.js?v=1797386247';
+import { drawOverlay, overlayReady } from './ui.js?v=1797386247';
+import { K, faceAll, bamboo } from './common.js?v=1797386247';
+import { glow } from './px.js?v=1797386247';
+import { makeChar } from './chars.js?v=1797386247';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -591,10 +591,10 @@ async function envoyNight() {
 
 // —— the open world, from the ride out to the summit: Sóc Sơn's set, with the battlefield (battle.js's G) on the plain at its
 // foot and a copy of the village beyond it; cutscenes put the battlefield back in its own set for the film
-const PY = PLAIN, BO = new THREE.Vector3(44, PY, 361);   // the plain's height; the battlefield's origin (he charges along +x, onto the mountain's foot)
+const PY = PLAIN, BO = new THREE.Vector3(44, PY, 1011);   // the plain's height; the battlefield's origin (he charges along +x, onto the mountain's foot)
 const villG = new THREE.Group(); villG.position.y = PY; summit.scene.add(villG);
-const VIL = buildVillagePlan(villG, { at: (x, z) => [-84 - x, 361 - z], rot: Math.PI, ground: true, home: true });   // its gate faces the battlefield
-const GATE = new THREE.Vector3(-56, PY, 356.4), MID = new THREE.Vector3(-10, PY, 355);   // just outside the gate; between village and battlefield
+const VIL = buildVillagePlan(villG, { at: (x, z) => [-84 - x, 1011 - z], rot: Math.PI, ground: true, home: true });   // its gate faces the battlefield
+const GATE = new THREE.Vector3(-56, PY, 1006.4), MID = new THREE.Vector3(-10, PY, 1005);   // just outside the gate; between village and battlefield
 const WORLD = { scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
 const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; summit.setPlay(true); };
 const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; summit.setPlay(false); };
@@ -655,7 +655,7 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
   if (!phase || !foes.length) { foes = freshFoes(); kills = phase ? GOAL : 0; farX = -26; }
   const start = foes.map(f => ({ ...f })), kills0 = kills;   // if he is overwhelmed, this half starts again from here
   const p = from ?? (phase ? new THREE.Vector3(38.1, 0, 0) : new THREE.Vector3(-24, 0, 0)), dir = new THREE.Vector3(1, 0, 0);
-  const o = { speed: 7, solids: GROVE, r: 1.2, bounds: [-40, 72, -28, 22], flip: false };
+  const o = { speed: 9, solids: GROVE, r: 1.2, bounds: [-40, 72, -28, 22], flip: false };
   const goal = GOAL * (phase + 1), reach = phase ? 8.5 : 6.5;
   let act = null, ready = 0, fireReady = 0, walk = 0, hurt = -9, calm = 0; hp = HP;
   if (!from) { yaw = -Math.PI / 2; pitch = .32; lift = 0; } scripted = false;
@@ -737,7 +737,7 @@ function drawWorldStage(dt, extra) {
   const cast = [HA.mom, ...HA.folk];
   stepCast(cast, dt);
   frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
-    aimStage(); worldLight(); summit.scene.fog.density = .0028; guide.visible = false;
+    aimStage(); worldLight(); summit.scene.fog.density = .0012; guide.visible = false;
     const R = battle.rider; R.root.visible = !!homeRider;
     if (homeRider) { R.root.position.copy(homeRider).sub(BO); R.root.scale.setScalar(battle.S); R.frame(talking('GIÓNG') ? 'gb1' : 'gb0'); R.face(camera, true); }
     battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
@@ -752,13 +752,13 @@ async function homecoming() {
   play = null; attack = null; scripted = true; $('hud').style.display = 'none'; hint(''); keysLine(''); document.exitPointerLock();
   await fade(1, 800);
   toWorld(); foes.forEach(f => { if (f.alive) f.fled = true; }); battle.setX(66);
-  homeRider = new THREE.Vector3(-50, PY, 357);   // outside the gate (x -60)
-  Object.assign(HA.mom, { on: true, x: -61, z: 356.4, frame: 'idle', face: [-50, 357] });
-  const ring = [[-56, 352], [-55, 361.5], [-58, 350.5], [-57.5, 363], [-59, 353.5], [-58.5, 360.5], [-60.5, 351.5], [-60, 362]];
-  HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: ring[i][0], z: ring[i][1], frame: 'cheer', face: [-50, 357] }));
-  stage.cam = [wy(-47, 370, 4.5), wy(-55, 357, 2.2), 38]; stage.subj = () => wy(HA.mom.x, HA.mom.z, 1);
+  homeRider = new THREE.Vector3(-50, PY, 1007);   // outside the gate (x -60)
+  Object.assign(HA.mom, { on: true, x: -61, z: 1006.4, frame: 'idle', face: [-50, 1007] });
+  const ring = [[-56, 1002], [-55, 1011.5], [-58, 1000.5], [-57.5, 1013], [-59, 1003.5], [-58.5, 1010.5], [-60.5, 1001.5], [-60, 1012]];
+  HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: ring[i][0], z: ring[i][1], frame: 'cheer', face: [-50, 1007] }));
+  stage.cam = [wy(-47, 1020, 4.5), wy(-55, 1007, 2.2), 38]; stage.subj = () => wy(HA.mom.x, HA.mom.z, 1);
   play = drawWorldStage; playMix(SHOTS[3].a, SHOTS[5].a, true); fade(0, 800);
-  await walkTo(HA.mom, -54.5, 357, 1.6);
+  await walkTo(HA.mom, -54.5, 1007, 1.6);
   HA.mom.frame = 'reach';
   await line('MOTHER', 'Gióng! My son, you came home!');
   await line('OLD PHÚC', 'The invaders are running for the river! Phù Đổng is saved!');
@@ -771,7 +771,7 @@ async function homecoming() {
   scripted = false; summitAct(false, null, false, true);
 }
 // after he rises: the village builds his temple between their gate and the battlefield
-const TEMPLE = new THREE.Vector3(-38, PY, 374);
+const TEMPLE = new THREE.Vector3(-38, PY, 1024);
 const temple = (() => {
   const g = new THREE.Group(), M = c => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true });
   const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
@@ -802,6 +802,86 @@ async function templeScene() {
   hint(''); await fade(1, 900); play = null; endCast(); temple.visible = false; scripted = false;
   theEnd();
 }
+// —— a secret round the far side of Sóc Sơn, away from the guided way: a statue; summon him and he fights ——
+const STATUE = new THREE.Vector3(0, PY, -365);
+let statue = null, goku = null;
+fetch('models/goku.bin').then(r => r.arrayBuffer()).then(b => {   // goku.bin: uint32 nv, ni; float32 xyz × nv; uint32 indices (Y-up, base at 0, height 1)
+  const [nv, ni] = new Uint32Array(b, 0, 2), pos = new Float32Array(b, 8, nv * 3), idx = new Uint32Array(b, 8 + nv * 12, ni);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+  const body = [];   // the figure without its plinth (below y .115)
+  for (let i = 0; i < ni; i += 3) if (pos[idx[i] * 3 + 1] > .115 && pos[idx[i + 1] * 3 + 1] > .115 && pos[idx[i + 2] * 3 + 1] > .115) body.push(idx[i], idx[i + 1], idx[i + 2]);
+  const gb = new THREE.BufferGeometry(); gb.setAttribute('position', g.attributes.position); gb.setAttribute('normal', g.attributes.normal); gb.setIndex(body);
+  statue = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a29c90', roughness: 1, flatShading: true }));
+  statue.scale.setScalar(11); statue.position.copy(STATUE); statue.rotation.y = Math.PI; statue.castShadow = statue.receiveShadow = true; summit.scene.add(statue);
+  goku = new THREE.Mesh(gb, new THREE.MeshStandardMaterial({ color: '#ffd060', emissive: '#b07010', emissiveIntensity: .55, roughness: .6, flatShading: true }));
+  goku.scale.setScalar(7); goku.visible = false; goku.castShadow = true; summit.scene.add(goku);
+}).catch(e => console.warn('no statue', e));
+const aura = glow('#ffe070', 5, 1.4), auraL = new THREE.PointLight('#ffd060', 0, 30, 1.6); aura.visible = false; summit.scene.add(aura, auraL);
+const kiPool = [...Array(6)].map(() => { const k = glow('#a0e0ff', 1.6, 1.5); k.visible = false; summit.scene.add(k); return k; });
+function gokuFight(p) {   // p: where he stands (world); afterwards the climb goes on from there
+  const P = p.clone(), G = new THREE.Vector3(STATUE.x, PY, STATUE.z - 16), dir = new THREE.Vector3(0, 0, -1), blasts = [];
+  const o = { speed: 13, solids: [[STATUE.x, STATUE.z, 4]], r: 1, bounds: [STATUE.x - 60, STATUE.x + 60, STATUE.z - 85, STATUE.z + 8], flip: false };
+  let ghp = 100, act = null, ready = 0, fireReady = 0, shoot = clock + 2, punch = 0, tele = clock + 6, hurt = -9, hit = -9, walk = 0, over = false;
+  hp = HP; $('hud').style.display = 'flex'; keysLine('WASD ride · Space / click swing · F breathe fire · Shift gallop'); playMix(CHARGE.a, BAM.a, true); windOff();
+  goku.visible = true; aura.visible = true;
+  const score = () => hint(`GOKU ${'▮'.repeat(Math.ceil(Math.max(0, ghp) / 10))}${'▯'.repeat(10 - Math.ceil(Math.max(0, ghp) / 10))}`);
+  score(); line('GOKU', 'Hey! You look strong. Let’s see what you’ve got!', 2.6);
+  attack = kind => {
+    if (act || over || clock < (kind === 'fire' ? fireReady : ready)) return;
+    act = { kind, t: clock + (kind === 'fire' ? .8 : .35) };
+    const d = Math.hypot(G.x - P.x, G.z - P.z);
+    if (kind === 'fire') { fireReady = clock + 4; if (d < 15) { ghp -= 7; hit = clock; } }
+    else { ready = clock + .55; if (d < 9) { ghp -= 4; hit = clock; G.x += (G.x - P.x) / d * 4; G.z += (G.z - P.z) / d * 4; } }
+    score();
+  };
+  const finish = async won => {
+    over = true; attack = null; play = drawOnly; blasts.forEach(b => b.k.visible = false); $('hud').style.display = 'none'; hint('');
+    await line('GOKU', won ? 'Hahaha! That was awesome! You’re really strong. Let’s fight again sometime!' : 'Not bad at all! Train hard and come back. I’ll be waiting!');
+    say(null); await fade(1, 600); goku.visible = aura.visible = false; auraL.intensity = 0; hp = HP; summitAct(false, P); fade(0, 600);
+  };
+  const draw = dt => frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
+    chase(P, 18, 4.5, PY, [], dt); worldLight(); summit.scene.fog.density = .0012;
+    const R = battle.rider, gal = Math.floor(clock * 9) % 4; R.root.visible = true; R.root.position.copy(P).sub(BO); R.root.scale.setScalar(battle.S);
+    R.frame(act ? (act.kind === 'fire' ? 'fire' : 'swing') : walk && keysDown() ? 'gb' + gal : 'gb0'); R.face(camera, o.flip);
+    const fk = act?.kind === 'fire' ? flicker() : 0, mouth = P.clone().addScaledVector(dir, 32 / 30 * battle.S).setY(PY + 36 / 30 * battle.S);
+    battle.breath.position.copy(mouth).sub(BO).addScaledVector(dir, 2); battle.breath.intensity = 90 * fk; battle.bHalo.position.copy(mouth).sub(BO).addScaledVector(dir, 1.6); battle.bHalo.material.opacity = fk;
+    const bob = Math.sin(clock * 3) * .4;
+    goku.position.set(G.x, PY - .115 * 7 + 1 + bob, G.z); goku.rotation.y = Math.atan2(P.x - G.x, P.z - G.z);
+    goku.material.emissiveIntensity = clock - hit < .15 ? 2 : .55;
+    aura.position.set(G.x, PY + 4 + bob, G.z); aura.scale.setScalar(7 + Math.sin(clock * 9) * .6); aura.material.opacity = .55;
+    auraL.position.set(G.x, PY + 5, G.z); auraL.intensity = 25;
+    drawFoes(); guide.visible = false;
+    const subj = new THREE.Vector3((P.x + G.x) / 2, PY + 3, (P.z + G.z) / 2); post.dof.focus = camera.position.distanceTo(subj);
+    return { subj };
+  }, true);
+  const drawOnly = dt => draw(dt);
+  play = dt => {
+    if (act && clock > act.t) act = null;
+    const px = P.x, pz = P.z; walk = !act && walker(P, o, dt);
+    if (Math.hypot(P.x - px, P.z - pz) > 1e-4) dir.set(P.x - px, 0, P.z - pz).normalize();
+    const dx = P.x - G.x, dz = P.z - G.z, d = Math.hypot(dx, dz) || 1;
+    // he circles at striking distance, teleports behind you now and then, punches up close, throws ki blasts from range
+    const want = d > 10 ? 1 : d < 7 ? -1 : 0, side = Math.sin(clock * .8);
+    G.x += (dx / d * want * 7 - dz / d * side * 5) * dt; G.z += (dz / d * want * 7 + dx / d * side * 5) * dt;
+    if (clock > tele) { tele = clock + 3.5 + Math.random() * 2; G.set(P.x - dir.x * 9, PY, P.z - dir.z * 9); hint('Instant Transmission!'); wait(.8).then(() => !over && score()); }
+    if (d < 6 && clock > punch) { punch = clock + 1; hp -= 6; hurt = clock; }
+    if (clock > shoot && d > 8) {
+      shoot = clock + 1.3 + Math.random() * .8; const k = kiPool.find(k => !k.visible);
+      if (k) { k.visible = true; k.position.set(G.x, PY + 4, G.z); blasts.push({ k, v: new THREE.Vector3(dx / d * 26, -.4, dz / d * 26), t: clock }); }
+    }
+    for (let i = blasts.length; i--;) {
+      const b = blasts[i]; b.k.position.addScaledVector(b.v, dt);
+      if (Math.hypot(b.k.position.x - P.x, b.k.position.z - P.z) < 2.6) { hp -= 10; hurt = clock; b.t = -99; }
+      if (clock - b.t > 2.5) { b.k.visible = false; blasts.splice(i, 1); }
+    }
+    $('hpbar').firstChild.style.width = Math.max(0, hp) + '%'; $('hurt').style.opacity = clock - hurt < .2 ? 1 : 0;
+    $('fireCd').textContent = clock < fireReady ? `Fire breath in ${Math.ceil(fireReady - clock)}s` : 'Fire breath ready (F)';
+    if (ghp <= 0) return finish(true);
+    if (hp <= 0) { $('hurt').style.opacity = 0; return finish(false); }
+    draw(dt);
+  };
+}
+const keysDown = () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys[k]);
 const PINE = new THREE.Vector3(-3.4, 0, -2.2), CLIMB = 1.25;   // CLIMB: the steepest rise per unit he can ride up (cliffs are ~7)
 const rideOut = () => summitAct(false, null, true);
 function summitAct(atTop = false, from = null, out = false, home = false) {   // from: where he is (no fade); out: ride out to battle; home: set off from the village
@@ -813,22 +893,22 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
     if (out) { foes = freshFoes(); kills = 0; farX = -26; }
     else if (!foes.length) { foes = freshFoes().map(f => ({ ...f, fled: true })); farX = 66; }   // straight here (debug): the battle is already won
     battle.setX(farX);
-    const o = { speed: 8, solids: [[PINE.x, PINE.z, 1.6], ...summit.solids, ...VIL.circles, ...GROVE.map(([x, z, r]) => [x + BO.x, z + BO.z, r])], boxes: VIL.boxes, r: 1, bounds: [-460, 460, -460, 460], flip: false };
+    const o = { speed: 13, solids: [[PINE.x, PINE.z, 1.6], [STATUE.x, STATUE.z, 4], ...summit.solids, ...VIL.circles, ...GROVE.map(([x, z, r]) => [x + BO.x, z + BO.z, r])], boxes: VIL.boxes, r: 1, bounds: [-1500, 1500, -1500, 1500], flip: false };
     let walk = 0, steep = -9, top = false, view = -9, wi = atTop ? WAY.length : 0;
     if (!from) { yaw = out ? -Math.PI / 2 : Math.atan2(p.x, p.z); pitch = .35; lift = 0; clock = 0; }
-    const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null;
+    const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null; let busy = false;
     if (!out) windOn();
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
     if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
     play = dt => {
       const ox = p.x, oz = p.z, viewing = clock - view < 5;
-      let moving = !viewing && walker(p, o, dt);
+      let moving = !viewing && !busy && walker(p, o, dt);
       if (moving) {   // the ground decides: too steep a rise and he stops
         if (hAt(p.x, p.z) - hAt(ox, oz) > Math.hypot(p.x - ox, p.z - oz) * CLIMB) { p.x = ox; p.z = oz; moving = false; steep = clock; } else p.y = hGround(p.x, p.z);   // steepness by the smooth slope: the ledges are ridden over
       }
       if (moving) walk += dt;
       let r = Math.hypot(p.x, p.z);
-      if (r > 440) { p.x *= 440 / r; p.z *= 440 / r; r = 440; p.y = hGround(p.x, p.z); }   // the plain ends where the mountain's mesh does
+      if (r > 1450) { p.x *= 1450 / r; p.z *= 1450 / r; r = 1450; p.y = hGround(p.x, p.z); }   // the plain goes on, but not for ever
       if (!top && r < 7) { top = true; view = clock; }   // at the top: look back over the land he came from
       if (out) {
         const lx = p.x - BO.x, lz = p.z - BO.z;
@@ -848,19 +928,25 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
       hint(out ? 'Ride out to meet the invaders' : viewing ? 'Phù Đổng and the battlefield, far below' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'One morning, Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
       const close = !out && !viewing && p.distanceTo(PINE) < 4.5;
       const li = close || out ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
+      const atStatue = statue && !out && !busy && Math.hypot(p.x - STATUE.x, p.z - STATUE.z) < 16;
       if (reading != null && reading !== li) { reading = null; say(null); }
-      $('talk').textContent = close ? 'E — hang up your armour' : li >= 0 && reading == null ? `E — ${STONES[li].verb}` : '';
+      $('talk').textContent = close ? 'E — hang up your armour' : atStatue ? 'E — look at the statue' : li >= 0 && reading == null ? `E — ${STONES[li].verb}` : '';
       attack = li === 1 ? k => { if (k === 'fire') { say({ name: STONES[1].name, lines: ['You paid your respects. The stone seems pleased.'] }, 0); reading = 1; } } : null;   // the gravestone: F
       interact = close ? () => {
         interact = null; play = null; attack = null; $('talk').textContent = ''; hint('');
         toCut(bar(30) - .1, DUR, templeScene);   // the film: the armour on the pine, he rises as a light; then the temple
+      } : atStatue ? async () => {
+        busy = true; interact = null; $('talk').textContent = '';
+        await line('STATUE', 'A stone warrior with wild, spiky hair and a fighter’s stance. The plaque reads: “Wake me if you want a real fight.”');
+        const c = await choose(['Summon him to fight', 'Leave him be']); say(null);
+        if (c === 0 && goku) { play = null; gokuFight(p); } else busy = false;
       } : li >= 0 ? () => { if (reading == null) { reading = li; say(STONES[li], 0); } else { reading = null; say(null); } } : null;
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
         if (viewing) {   // the camera swings out past him and looks down on the battlefield and the village
           const k = Math.min(1, (clock - view) / 2.5), e = k * k * (3 - 2 * k), d = Math.hypot(MID.x, MID.z);
           camera.position.set(-MID.x / d * 12 + 9, p.y + 9 + e * 12, -MID.z / d * 12); camera.fov = 40 - e * 18; camera.updateProjectionMatrix();   // beside the pine, closing in on the far plain
-          camera.lookAt(new THREE.Vector3(p.x, p.y + 4, p.z).lerp(MID, e)); summit.scene.fog.density = .0011;
-        } else { summit.scene.fog.density = .0028; chase(p, 17, 4, p.y, [], dt, hGround); }
+          camera.lookAt(new THREE.Vector3(p.x, p.y + 4, p.z).lerp(MID, e)); summit.scene.fog.density = .0005;
+        } else { summit.scene.fog.density = .0012; chase(p, 17, 4, p.y, [], dt, hGround); }
         worldLight();
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
         R.frame(moving ? (out ? 'gs' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
@@ -914,6 +1000,7 @@ const PARTS = [   // [name, start, link: game.html?part=<link>]
   ['The village welcomes him home', () => { foes = []; homecoming(); }, 'home'],
   ['Sóc Sơn: the climb', () => summitAct(false, null, false, true), 'climb'],
   ['Sóc Sơn: the summit', () => summitAct(true), 'summit'],
+  ['Secret: the statue', () => summitAct(false, new THREE.Vector3(STATUE.x, PY, STATUE.z - 14)), 'statue'],
   ['Ending', () => toCut(bar(30) - .1, DUR, templeScene), 'ending'],
   ['The temple', templeScene, 'temple'],
 ];
@@ -928,7 +1015,7 @@ function jump(fn) {
   [momW, ...folk, vMom, ...vFolk].forEach(c => c.root.visible = false); house.mom.root.visible = true;   // every scripted cast off stage
   for (const a of [A.env, A.mom, ...A.folk, VA.mom, ...VA.folk]) { a.on = false; a.to = null; }
   Object.assign(stage, { boy: 'lieOpen', kneel: 'kneel', talker: null });
-  windOff(); endCast(); temple.visible = false; reading = null; AC.resume(); clock = 0; fade(0, 300); fn();
+  windOff(); endCast(); temple.visible = false; reading = null; if (goku) goku.visible = false; aura.visible = false; auraL.intensity = 0; kiPool.forEach(k => k.visible = false); AC.resume(); clock = 0; fade(0, 300); fn();
 }
 for (const [name, fn, link] of PARTS) { const b = document.createElement('button'); b.textContent = name; b.title = '?part=' + link; b.onclick = e => { e.stopPropagation(); jump(fn); }; $('dbgList').appendChild(b); }
 

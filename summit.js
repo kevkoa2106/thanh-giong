@@ -1,13 +1,13 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797385490';
-import { bannerTex } from './battle.js?v=1797385490';
-import { mesh, ridge } from './kit.js?v=1797385490';
-import { sky, stars, particles } from './fx.js?v=1797385490';
-import { makeChar } from './chars.js?v=1797385490';
-import { K, tree, faceAll, rig } from './common.js?v=1797385490';
-import { T, SHOTS } from './story.js?v=1797385490';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797385490';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797386247';
+import { bannerTex } from './battle.js?v=1797386247';
+import { mesh, ridge } from './kit.js?v=1797386247';
+import { sky, stars, particles } from './fx.js?v=1797386247';
+import { makeChar } from './chars.js?v=1797386247';
+import { K, tree, faceAll, rig } from './common.js?v=1797386247';
+import { T, SHOTS } from './story.js?v=1797386247';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797386247';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -133,13 +133,13 @@ export function buildSummit() {
   rocks.castShadow = rocks.receiveShadow = true; scene.add(rocks); clutter.push(rocks);
   // a cloud layer: the film's is whole, just under the peak; in play it lies half-way down with a hole over the plain (seaRing)
   const seaMat = new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true });
-  const [sea, seaRing] = [new THREE.PlaneGeometry(12000, 12000), new THREE.RingGeometry(900, 6000, 96, 4)].map(g => { const m = new THREE.Mesh(g, seaMat); m.rotation.x = -Math.PI / 2; m.position.y = -70; scene.add(m); return m; });
+  const [sea, seaRing] = [new THREE.PlaneGeometry(12000, 12000), new THREE.RingGeometry(1500, 6000, 96, 4)].map(g => { const m = new THREE.Mesh(g, seaMat); m.rotation.x = -Math.PI / 2; m.position.y = -70; scene.add(m); return m; });
   // the film's summit floats on the clouds just under the peak; the game rides the whole mountain under them
   sea.position.y = -16;   // the film's height
   let r1, r2;   // far hills (below): in play they stand out past the plain; the film had them close, in its denser haze
   const setPlay = on => {
-    sea.visible = !on; seaRing.visible = on; clutter.forEach(o => o.visible = on); scene.fog.density = on ? .0028 : .006;
-    r1.position.set(0, on ? PLAIN - 1 : -20, on ? -900 : -260); r2.position.set(0, on ? PLAIN - 1 : -20, on ? 900 : 240);
+    sea.visible = !on; seaRing.visible = on; clutter.forEach(o => o.visible = on); scene.fog.density = on ? .0012 : .006;
+    r1.position.set(0, on ? PLAIN - 1 : -20, on ? -1800 : -260); r2.position.set(0, on ? PLAIN - 1 : -20, on ? 1800 : 240);
   };
   // far hills, wide enough to fill the view from the summit
   r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 }); scene.add(r1);

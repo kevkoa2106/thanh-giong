@@ -42,6 +42,7 @@ Open the game with `?debug` to get the jump list straight away, or with `?part=<
 | `home` | The village welcomes him home |
 | `climb` | Sóc Sơn: the climb |
 | `summit` | Sóc Sơn: the summit |
+| `statue` | Secret: the statue behind the mountain |
 | `ending` | Ending |
 | `temple` | The temple |
 
