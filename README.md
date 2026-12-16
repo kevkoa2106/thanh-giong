@@ -39,9 +39,11 @@ Open the game with `?debug` to get the jump list straight away, or with `?part=<
 | `battle` | Battle: the iron staff |
 | `staff-breaks` | Cutscene: the staff breaks |
 | `bamboo` | Battle: the bamboo |
+| `home` | The village welcomes him home |
 | `climb` | Sóc Sơn: the climb |
 | `summit` | Sóc Sơn: the summit |
 | `ending` | Ending |
+| `temple` | The temple |
 
 ## Run it locally
 

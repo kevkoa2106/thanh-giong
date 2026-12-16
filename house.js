@@ -1,13 +1,13 @@
 // Set 2 — the house at night (cutaway diorama). Shots 'house' (the silent child) and 'yard' (the envoy's gong, the first words)
 import * as THREE from 'three';
-import { PX, ramp, h2, texOf, glow } from './px.js?v=1797380243';
-import { mesh, box, fire } from './kit.js?v=1797380243';
-import { sky, stars, flick } from './fx.js?v=1797380243';
-import { makeChar } from './chars.js?v=1797380243';
-import { K, thatch, mud, earth, woodM, faceAll, mist, rig } from './common.js?v=1797380243';
-import { buildVillagePlan } from './villageplan.js?v=1797380243';
-import { T } from './story.js?v=1797380243';
-import { track, seg, ss, lerp } from './vendor/lib.js?v=1797380243';
+import { PX, ramp, h2, texOf, glow } from './px.js?v=1797385490';
+import { mesh, box, fire } from './kit.js?v=1797385490';
+import { sky, stars, flick } from './fx.js?v=1797385490';
+import { makeChar } from './chars.js?v=1797385490';
+import { K, thatch, mud, earth, woodM, faceAll, mist, rig } from './common.js?v=1797385490';
+import { buildVillagePlan } from './villageplan.js?v=1797385490';
+import { T } from './story.js?v=1797385490';
+import { track, seg, ss, lerp } from './vendor/lib.js?v=1797385490';
 
 function matTex() {   // woven rush mat
   const P = new PX(40, 56), R = ramp(['#4a3a1c', '#7a6230', '#a48a48', '#c8b06a'], .3);
@@ -91,5 +91,5 @@ export function buildHouse() {
     post.bloom.strength = .7; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.6;
     return { subj };
   }
-  return { scene, update, boy, mom, walls, wall, env, torch, tHalo, village };   // the game: boy is the act 2 player; walls/wall close the cutaway in play; mom/env/torch/tHalo for its scripted scenes
+  return { scene, update, boy, mom, walls, wall, env, torch, tHalo, village, roof };   // the game: boy is the act 2 player; walls/wall/roof close the cutaway in play; mom/env/torch/tHalo for its scripted scenes
 }

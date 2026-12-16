@@ -1,18 +1,19 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797380243';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797380243';
-import { buildField } from './field.js?v=1797380243';
-import { buildHouse } from './house.js?v=1797380243';
-import { buildVillage } from './village.js?v=1797380243';
-import { buildBattle } from './battle.js?v=1797380243';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797380243';
-import { buildVillagePlan } from './villageplan.js?v=1797380243';
-import { particles } from './fx.js?v=1797380243';
-import { drawOverlay, overlayReady } from './ui.js?v=1797380243';
-import { K, faceAll, bamboo } from './common.js?v=1797380243';
-import { makeChar } from './chars.js?v=1797380243';
+import { makePost } from './post_ts.js?v=1797385490';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797385490';
+import { buildField } from './field.js?v=1797385490';
+import { buildHouse } from './house.js?v=1797385490';
+import { buildVillage } from './village.js?v=1797385490';
+import { buildBattle } from './battle.js?v=1797385490';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797385490';
+import { buildVillagePlan } from './villageplan.js?v=1797385490';
+import { particles } from './fx.js?v=1797385490';
+import { drawOverlay, overlayReady } from './ui.js?v=1797385490';
+import { K, faceAll, bamboo } from './common.js?v=1797385490';
+import { glow } from './px.js?v=1797385490';
+import { makeChar } from './chars.js?v=1797385490';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -108,6 +109,7 @@ addEventListener('keydown', e => {
     else if (/^Digit[1-9]$/.test(e.code)) picker.n(+e.code.slice(5) - 1);
     return;
   }
+  if (typing && OK_KEYS.includes(e.code)) return typing();
   if (advance && OK_KEYS.includes(e.code)) return advance();
   if (e.code === 'KeyE') interact?.();
   if (e.code === 'KeyF') attack?.('fire');
@@ -119,6 +121,7 @@ document.addEventListener('pointerlockchange', () => locked = document.pointerLo
 addEventListener('mousemove', e => { if (!locked) return; mouseT = clock; yaw -= e.movementX * .0025; pitch = Math.min(1.1, Math.max(-.6, pitch + e.movementY * .002)); });   // below LOW the camera stops sinking and tilts up
 $('wrap').addEventListener('click', () => {
   if (paused || $('menu').style.display !== 'none') return;
+  if (typing) return typing();                                           // a line still appearing: show it all
   if (advance) return advance();                                         // a scripted line: click to continue
   if (picker) return;
   if ($('dlg').style.display === 'block' && interact) return interact(); // a villager's line
@@ -261,9 +264,15 @@ function drawNpcs(p) {
 }
 const FAR_AWAY = new THREE.Vector3(1e4, 0, 1e4);
 const nearestNpc = p => NPCS.filter(n => p.distanceTo(n.pos) < TALK_R).sort((a, b) => p.distanceTo(a.pos) - p.distanceTo(b.pos))[0];
+let typing = null, typeTok = 0;   // typing: while a line is still appearing, calling it shows the rest at once
 function say(n, i) {
+  const tok = ++typeTok, span = $('dlg').querySelector('span'); typing = null;
   $('dlg').style.display = n ? 'block' : 'none';
-  if (n) { $('dlg').querySelector('b').textContent = n.name; $('dlg').querySelector('span').textContent = n.lines[i]; }
+  if (!n) return;
+  $('dlg').querySelector('b').textContent = n.name;
+  const words = n.lines[i].split(' '); let k = 0;
+  const show = all => { if (tok !== typeTok) return; k = all ? words.length : k + 1; span.textContent = words.slice(0, k).join(' '); typing = k < words.length ? () => show(true) : null; if (typing) setTimeout(show, 110); };   // a word at a time
+  show();
 }
 
 function act1() {
@@ -317,19 +326,22 @@ const houseBoxes = [[-4.21, 4.21, -2.91, -2.69], [-4.21, -3.99, -2.91, -.3], [-4
 // between the camera and the baby is cut away instead
 const [backW, leftW1, leftW2, rightW] = house.walls;
 const frontW = house.wall(8.2, 3, .22, 0, 2.8), rightUp = house.wall(.22, 1.8, 5.6, 4.1, 0); rightUp.position.y = .25 + 1.2;
-const PLAY_WALLS = [frontW, rightUp];
-const filmWalls = () => house.walls.forEach(m => m.visible = !PLAY_WALLS.includes(m));
+// and a whole gable roof over it (the film's is one slanted piece for its cutaway camera)
+const [roofB, roofF] = [1, -1].map(s => { const m = new THREE.Mesh(new THREE.BoxGeometry(9.4, .3, 3.9), house.roof.material); m.position.set(0, 4.25, -s * 1.55); m.rotation.x = -s * .62; m.castShadow = true; house.scene.add(m); house.walls.push(m); return m; });   // each slope high at the ridge (z 0)
+const gables = [-1, 1].map(s => { const sh = new THREE.Shape([new THREE.Vector2(-3, 0), new THREE.Vector2(3, 0), new THREE.Vector2(0, 2.1)]), m = new THREE.Mesh(new THREE.ShapeGeometry(sh), house.walls[0].material.clone()); m.material.side = THREE.DoubleSide; m.rotation.y = Math.PI / 2; m.position.set(s * 4.1, 3.25, 0); house.scene.add(m); house.walls.push(m); return m; });   // the triangles under the roof's ends
+const PLAY_WALLS = [frontW, rightUp, roofB, roofF, ...gables];
+const filmWalls = () => { house.walls.forEach(m => m.visible = !PLAY_WALLS.includes(m)); house.roof.visible = true; };
 filmWalls();
 const rect = (x0, x1, z0, z1) => (x, z, yy) => yy < 3.3 && x > x0 && x < x1 && z > z0 && z < z1;
 const WALL_BLOCK = [
   { hit: rect(-4.2, 4.2, -2.95, -2.65), objs: [backW] }, { hit: rect(-4.25, -3.95, -2.85, -.3), objs: [leftW1] },
   { hit: rect(-4.25, -3.95, 1.5, 2.9), objs: [leftW2] }, { hit: rect(3.95, 4.25, -2.85, 2.85), objs: [rightW, rightUp] },
-  { hit: rect(-4.2, 4.2, 2.65, 2.95), objs: [frontW] },
+  { hit: rect(-4.2, 4.2, 2.65, 2.95), objs: [frontW] }, { hit: (x, z, yy) => yy > 3 && Math.abs(x) < 4.8 && Math.abs(z) < 3.3, objs: [roofB, roofF, ...gables] },
 ];
 function act2() {
-  const boy = house.boy, p = MAT.clone(), o = { speed: .8, solids: houseSolids, boxes: houseBoxes, r: .22, bounds: [-9.4, 10, -9, 10], flip: false };
+  const boy = house.boy, p = MAT.clone(), o = { speed: .8, solids: houseSolids, boxes: houseBoxes, r: .22, bounds: [-3.8, 3.8, -2.5, 2.5], flip: false };   // indoors: he can't crawl off before bed
   yaw = .35; pitch = .55; let walk = 0, moved = false, night = false;
-  boy.root.scale.setScalar(BABY); fadeTo(WALL_BLOCK.flatMap(b => b.objs), 1, 1); lift = 0;
+  boy.root.scale.setScalar(BABY); fadeTo(WALL_BLOCK.flatMap(b => b.objs), 1, 1); house.roof.visible = false; lift = 0;
   hint('Three years passed. Gióng could not speak, smile or walk.'); keysLine('WASD crawl · mouse look (click) · P settings');
   playMix(bar(6), bar(8), true);
   play = dt => {
@@ -584,8 +596,8 @@ const villG = new THREE.Group(); villG.position.y = PY; summit.scene.add(villG);
 const VIL = buildVillagePlan(villG, { at: (x, z) => [-84 - x, 361 - z], rot: Math.PI, ground: true, home: true });   // its gate faces the battlefield
 const GATE = new THREE.Vector3(-56, PY, 356.4), MID = new THREE.Vector3(-10, PY, 355);   // just outside the gate; between village and battlefield
 const WORLD = { scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
-const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; };
-const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; };
+const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; summit.setPlay(true); };
+const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; summit.setPlay(false); };
 const worldLight = () => { summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5; };   // the low sun leaves the plain and slopes too dark to read
 const freshFoes = () => battle.pos.map(([x, z, r]) => ({ x, z, r, alive: true, fled: false, hp: 2, cd: 0, stun: 0, hitT: -9 }));
 function moveFoes(dt, p, won) {   // standing invaders close in round the horse; when the battle is won they run for their camp
@@ -618,13 +630,18 @@ function windOff() { if (!wind) return; wind.g.gain.setTargetAtTime(0, AC.curren
 // birds: a flock bursts from a grove as he rides past it, flapping up and away from him
 const rnd = k => { const s = Math.sin(k * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 let flock = null;
-const birds = particles(24, (i, t, o) => {
-  const age = flock ? t - flock.t : 99; if (age > 8) { o.a = 0; return; }
+const birds = particles(30, (i, t, o) => {
+  const age = flock ? t - flock.t : 99;
+  o.r = o.g = o.b = .06; o.s = 1.1 + .6 * Math.abs(Math.sin(t * 16 + i * 1.7));   // wings: the dot grows and shrinks
+  if (age > 8) {   // no flock flushed: they wheel round high over the peak
+    const a = t * .22 + i * .21, R = 12 + (i % 5) * 2.5;
+    o.x = Math.cos(a) * R; o.z = Math.sin(a) * R; o.y = 14 + Math.sin(t * .6 + i) * 2 + (i % 3) * 1.5; o.a = 1; return;
+  }
   const sp = 5 + rnd(i) * 3;
   o.x = flock.x + (rnd(i + 50) - .5) * 5 + flock.dx * age * sp + Math.sin(age * 2 + i) * .8;
   o.z = flock.z + (rnd(i + 90) - .5) * 5 + flock.dz * age * sp + Math.cos(age * 2.3 + i) * .8;
   o.y = flock.y + 1.5 + age * (2 + rnd(i + 20) * 2.5);
-  o.s = .22 + .14 * Math.abs(Math.sin(t * 16 + i * 1.7)); o.a = Math.min(1, (8 - age) / 2); o.r = o.g = o.b = .06;
+  o.a = 1;
 }, { blend: THREE.NormalBlending });
 summit.scene.add(birds);
 
@@ -679,7 +696,7 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
     if (kills >= goal) {
       attack = null; play = null;
       if (!phase) return toCut(BAM.a, T.rip + 1.2, () => battleAct(1));   // the iron staff breaks; he tears up the bamboo
-      return summitAct(false, p.clone().add(BO));                         // they flee; he rides straight on to Sóc Sơn
+      return homecoming();                                                // they flee; the village welcomes him home
     }
     frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
       const pw = p.clone().add(BO);
@@ -703,13 +720,95 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
 
 // —— Act 4 — Sóc Sơn (summit.js): ride up the mountain itself; cliffs turn you back, their breaks lead on; then the pine ——
 // the same loop rides out from the village to the battle (out), and on from the battle to the top
+// the cliff-break landmarks say something when you stop to read them (summit.js builds them in this order)
+let reading = null;
+const STONES = [
+  { name: 'SHRINE', verb: 'look at the shrine', lines: ['A little roadside shrine. Someone has left an offering: one sticky rice cake, and a note that says “for the horse”.'] },
+  { name: 'GRAVESTONE', verb: 'read the gravestone', lines: ['HERE LIES MY WILL TO CLIMB THIS MOUNTAIN. 2nd century BC – just now. Below, freshly carved: “Press F to pay respects.”'] },
+  { name: 'BANNER', verb: 'look at the banner', lines: ['An invader’s banner, dropped in the retreat. Someone has scrawled across it in charcoal: “skill issue”.'] },
+];
+// the world's scripted scenes: the village (VIL) welcomes him home, and later builds his temple
+const hMom = makeChar('woman'), hFolk = ['villager3', 'villager2', 'villager', 'villager3', 'villager', 'villager2', 'villager', 'villager3'].map(k => makeChar(k));
+[hMom, ...hFolk].forEach(c => { c.root.visible = false; summit.scene.add(c.root); });
+const HA = { mom: actor(hMom), folk: hFolk.map(c => actor(c, { frame: 'cheer' })) };
+const wy = (x, z, y = 0) => [x, PY + y, z];   // a world point on the plain
+let homeRider = null;   // where the giant stands in these scenes (world), or null
+function drawWorldStage(dt, extra) {
+  const cast = [HA.mom, ...HA.folk];
+  stepCast(cast, dt);
+  frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
+    aimStage(); worldLight(); summit.scene.fog.density = .0028; guide.visible = false;
+    const R = battle.rider; R.root.visible = !!homeRider;
+    if (homeRider) { R.root.position.copy(homeRider).sub(BO); R.root.scale.setScalar(battle.S); R.frame(talking('GIÓNG') ? 'gb1' : 'gb0'); R.face(camera, true); }
+    battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
+    drawFoes(); extra?.();
+    showCast(cast, () => PY);
+    return focusStage();
+  }, true);
+  ov.clearRect(0, 0, W, H);
+}
+const endCast = () => { for (const a of [HA.mom, ...HA.folk]) { a.on = false; a.to = null; a.c.root.visible = false; } homeRider = null; battle.rider.root.visible = true; };
+async function homecoming() {
+  play = null; attack = null; scripted = true; $('hud').style.display = 'none'; hint(''); keysLine(''); document.exitPointerLock();
+  await fade(1, 800);
+  toWorld(); foes.forEach(f => { if (f.alive) f.fled = true; }); battle.setX(66);
+  homeRider = new THREE.Vector3(-50, PY, 357);   // outside the gate (x -60)
+  Object.assign(HA.mom, { on: true, x: -61, z: 356.4, frame: 'idle', face: [-50, 357] });
+  const ring = [[-56, 352], [-55, 361.5], [-58, 350.5], [-57.5, 363], [-59, 353.5], [-58.5, 360.5], [-60.5, 351.5], [-60, 362]];
+  HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: ring[i][0], z: ring[i][1], frame: 'cheer', face: [-50, 357] }));
+  stage.cam = [wy(-47, 370, 4.5), wy(-55, 357, 2.2), 38]; stage.subj = () => wy(HA.mom.x, HA.mom.z, 1);
+  play = drawWorldStage; playMix(SHOTS[3].a, SHOTS[5].a, true); fade(0, 800);
+  await walkTo(HA.mom, -54.5, 357, 1.6);
+  HA.mom.frame = 'reach';
+  await line('MOTHER', 'Gióng! My son, you came home!');
+  await line('OLD PHÚC', 'The invaders are running for the river! Phù Đổng is saved!');
+  await line('MRS. HOA', 'Light every fire! Tonight the whole village feasts for our hero!');
+  stage.subj = () => [homeRider.x, homeRider.y + 4, homeRider.z];
+  await line('GIÓNG', 'I fought for all of you, and for our land. Now we can live in peace.');
+  HA.mom.frame = 'look'; await wait(1.2); say(null);
+  await fade(1, 900); play = null; endCast();
+  hint('Peace returned to Văn Lang. But Gióng did not stay long among men…'); await wait(3.6); hint('');
+  scripted = false; summitAct(false, null, false, true);
+}
+// after he rises: the village builds his temple between their gate and the battlefield
+const TEMPLE = new THREE.Vector3(-38, PY, 374);
+const temple = (() => {
+  const g = new THREE.Group(), M = c => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true });
+  const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(11, .8, 8.5), M('#8a8070'), 0, .4, 0);                              // stone platform
+  add(new THREE.BoxGeometry(8, 3.2, 5.6), M('#8a3424'), 0, 2.4, 0);                             // red hall
+  add(new THREE.ConeGeometry(6.6, 2.4, 4), M('#3a2c2a'), 0, 5.2, 0, Math.PI / 4).scale.set(1, 1, .72);   // lower roof
+  add(new THREE.ConeGeometry(4, 1.9, 4), M('#4a3430'), 0, 6.9, 0, Math.PI / 4).scale.set(1, 1, .72);     // upper roof
+  for (const x of [-3, 3]) add(new THREE.BoxGeometry(.5, 3.4, .5), M('#6a2418'), x, 1.7, 6.2);           // the gate's posts
+  add(new THREE.BoxGeometry(7.4, .5, .7), M('#3a2c2a'), 0, 3.6, 6.2);                           // and its beam
+  for (const x of [-2.2, 2.2]) { const l = glow('#ffb060', 1, 1.2); l.position.set(x, 2.6, 2.9); g.add(l); }   // lanterns at the door
+  g.position.copy(TEMPLE); g.rotation.y = Math.PI; g.visible = false; summit.scene.add(g); return g;
+})();
+async function templeScene() {
+  scripted = true; toWorld(); temple.visible = true; temple.scale.y = .02;
+  Object.assign(HA.mom, { on: true, x: TEMPLE.x - 5, z: TEMPLE.z - 9, frame: 'look', face: [TEMPLE.x, TEMPLE.z] });
+  HA.folk.forEach((f, i) => { const a = i / 8 * Math.PI - Math.PI, r = 9 + (i % 2) * 2; Object.assign(f, { on: true, x: TEMPLE.x + Math.cos(a) * r, z: TEMPLE.z + Math.sin(a) * r * .8, frame: 'watch', face: [TEMPLE.x, TEMPLE.z] }); });
+  const t0 = clock;
+  stage.cam = [wy(TEMPLE.x + 14, TEMPLE.z - 20, 8), wy(TEMPLE.x, TEMPLE.z, 3), 38]; stage.subj = () => wy(TEMPLE.x, TEMPLE.z, 3);
+  play = dt => drawWorldStage(dt, () => {
+    const k = Math.min(1, (clock - t0) / 7); temple.scale.y = .02 + .98 * k * k * (3 - 2 * k);   // it rises as they build
+    const a = (clock - t0) * .05; stage.cam[0] = wy(TEMPLE.x + Math.sin(a) * 24, TEMPLE.z - Math.cos(a) * 24, 8);
+  });
+  playMix(bar(6), bar(8), true); await fade(0, 900);
+  hint('The people of Phù Đổng never forgot the boy who saved them.'); await wait(3.5);
+  hint('Near the field where he rode out to battle, they built a temple in his name.'); await wait(4);
+  HA.folk.forEach(f => f.frame = 'cheer'); HA.mom.frame = 'reach';
+  hint('And every spring, at the Gióng festival, they honour him still.'); await wait(4);
+  hint(''); await fade(1, 900); play = null; endCast(); temple.visible = false; scripted = false;
+  theEnd();
+}
 const PINE = new THREE.Vector3(-3.4, 0, -2.2), CLIMB = 1.25;   // CLIMB: the steepest rise per unit he can ride up (cliffs are ~7)
 const rideOut = () => summitAct(false, null, true);
-function summitAct(atTop = false, from = null, out = false) {   // from: where he is in the world (no fade: he rides straight on)
+function summitAct(atTop = false, from = null, out = false, home = false) {   // from: where he is (no fade); out: ride out to battle; home: set off from the village
   attack = null; $('hud').style.display = 'none';
   const go = () => {
     toWorld();
-    const p = from ? from.clone() : out ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
+    const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     p.y = hGround(p.x, p.z);
     if (out) { foes = freshFoes(); kills = 0; farX = -26; }
     else if (!foes.length) { foes = freshFoes().map(f => ({ ...f, fled: true })); farX = 66; }   // straight here (debug): the battle is already won
@@ -717,7 +816,7 @@ function summitAct(atTop = false, from = null, out = false) {   // from: where h
     const o = { speed: 8, solids: [[PINE.x, PINE.z, 1.6], ...summit.solids, ...VIL.circles, ...GROVE.map(([x, z, r]) => [x + BO.x, z + BO.z, r])], boxes: VIL.boxes, r: 1, bounds: [-460, 460, -460, 460], flip: false };
     let walk = 0, steep = -9, top = false, view = -9, wi = atTop ? WAY.length : 0;
     if (!from) { yaw = out ? -Math.PI / 2 : Math.atan2(p.x, p.z); pitch = .35; lift = 0; clock = 0; }
-    const t0 = clock, seen = new Set(); interact = null; flock = null;
+    const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null;
     if (!out) windOn();
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
     if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
@@ -741,18 +840,21 @@ function summitAct(atTop = false, from = null, out = false) {   // from: where h
         to.copy(WAY[wi] ?? PINE).setY(0);
         for (const [gx, gz, gi] of summit.groves) {
           const d = Math.hypot(gx - p.x, gz - p.z);
-          if (d < 20 && !seen.has(gi) && (!flock || clock - flock.t > 4)) { seen.add(gi); flock = { x: gx, y: hGround(gx, gz), z: gz, t: clock, dx: (gx - p.x) / (d || 1), dz: (gz - p.z) / (d || 1) }; break; }
+          if (d < 26 && !seen.has(gi) && (!flock || clock - flock.t > 3)) { seen.add(gi); flock = { x: gx, y: hGround(gx, gz), z: gz, t: clock, dx: (gx - p.x) / (d || 1), dz: (gz - p.z) / (d || 1) }; break; }
         }
       }
       birds.userData.update(clock);
       if (wind) { const lv = 1 - p.y / PY, gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
-      hint(out ? 'Ride out to meet the invaders' : viewing ? 'Phù Đổng and the battlefield, far below' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : from && clock - t0 < 4 ? 'The invaders flee! Ride on to Sóc Sơn…' : 'Ride up Sóc Sơn');
+      hint(out ? 'Ride out to meet the invaders' : viewing ? 'Phù Đổng and the battlefield, far below' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'One morning, Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
       const close = !out && !viewing && p.distanceTo(PINE) < 4.5;
-      $('talk').textContent = close ? 'E — hang up your armour' : '';
+      const li = close || out ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
+      if (reading != null && reading !== li) { reading = null; say(null); }
+      $('talk').textContent = close ? 'E — hang up your armour' : li >= 0 && reading == null ? `E — ${STONES[li].verb}` : '';
+      attack = li === 1 ? k => { if (k === 'fire') { say({ name: STONES[1].name, lines: ['You paid your respects. The stone seems pleased.'] }, 0); reading = 1; } } : null;   // the gravestone: F
       interact = close ? () => {
-        interact = null; play = null; $('talk').textContent = ''; hint('');
-        toCut(bar(30) - .1, DUR, theEnd);   // the film: the armour on the pine, he rises as a light, the field and the title
-      } : null;
+        interact = null; play = null; attack = null; $('talk').textContent = ''; hint('');
+        toCut(bar(30) - .1, DUR, templeScene);   // the film: the armour on the pine, he rises as a light; then the temple
+      } : li >= 0 ? () => { if (reading == null) { reading = li; say(STONES[li], 0); } else { reading = null; say(null); } } : null;
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
         if (viewing) {   // the camera swings out past him and looks down on the battlefield and the village
           const k = Math.min(1, (clock - view) / 2.5), e = k * k * (3 - 2 * k), d = Math.hypot(MID.x, MID.z);
@@ -809,9 +911,11 @@ const PARTS = [   // [name, start, link: game.html?part=<link>]
   ['Battle: the iron staff', () => { foes = []; battleAct(0); }, 'battle'],
   ['Cutscene: the staff breaks', () => { foes = []; toCut(BAM.a, T.rip + 1.2, () => battleAct(1)); }, 'staff-breaks'],
   ['Battle: the bamboo', () => { foes = []; battleAct(1); }, 'bamboo'],
-  ['Sóc Sơn: the climb', () => summitAct(), 'climb'],
+  ['The village welcomes him home', () => { foes = []; homecoming(); }, 'home'],
+  ['Sóc Sơn: the climb', () => summitAct(false, null, false, true), 'climb'],
   ['Sóc Sơn: the summit', () => summitAct(true), 'summit'],
-  ['Ending', () => toCut(bar(30) - .1, DUR, theEnd), 'ending'],
+  ['Ending', () => toCut(bar(30) - .1, DUR, templeScene), 'ending'],
+  ['The temple', templeScene, 'temple'],
 ];
 function debug(open) {
   paused = open; $('debug').style.display = open ? 'flex' : 'none';
@@ -824,7 +928,7 @@ function jump(fn) {
   [momW, ...folk, vMom, ...vFolk].forEach(c => c.root.visible = false); house.mom.root.visible = true;   // every scripted cast off stage
   for (const a of [A.env, A.mom, ...A.folk, VA.mom, ...VA.folk]) { a.on = false; a.to = null; }
   Object.assign(stage, { boy: 'lieOpen', kneel: 'kneel', talker: null });
-  windOff(); AC.resume(); clock = 0; fade(0, 300); fn();
+  windOff(); endCast(); temple.visible = false; reading = null; AC.resume(); clock = 0; fade(0, 300); fn();
 }
 for (const [name, fn, link] of PARTS) { const b = document.createElement('button'); b.textContent = name; b.title = '?part=' + link; b.onclick = e => { e.stopPropagation(); jump(fn); }; $('dbgList').appendChild(b); }
 
@@ -874,4 +978,4 @@ menu(); requestAnimationFrame(loop);
   } else if (q.has('debug')) debug(true);
 }
 // for automated checks: jump to a state
-window.GAME = { summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
+window.GAME = { AC, camera, renderer, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
