@@ -1,16 +1,18 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797378832';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797378832';
-import { buildField } from './field.js?v=1797378832';
-import { buildHouse } from './house.js?v=1797378832';
-import { buildVillage } from './village.js?v=1797378832';
-import { buildBattle } from './battle.js?v=1797378832';
-import { buildSummit, hAt, MT, WAY, START as CLIMB_START } from './summit.js?v=1797378832';
-import { drawOverlay, overlayReady } from './ui.js?v=1797378832';
-import { K, faceAll, bamboo } from './common.js?v=1797378832';
-import { makeChar } from './chars.js?v=1797378832';
+import { makePost } from './post_ts.js?v=1797379954';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797379954';
+import { buildField } from './field.js?v=1797379954';
+import { buildHouse } from './house.js?v=1797379954';
+import { buildVillage } from './village.js?v=1797379954';
+import { buildBattle } from './battle.js?v=1797379954';
+import { buildSummit, hAt, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797379954';
+import { buildVillagePlan } from './villageplan.js?v=1797379954';
+import { particles } from './fx.js?v=1797379954';
+import { drawOverlay, overlayReady } from './ui.js?v=1797379954';
+import { K, faceAll, bamboo } from './common.js?v=1797379954';
+import { makeChar } from './chars.js?v=1797379954';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -498,7 +500,7 @@ async function motherAsks() {
   await wait(1.4); say(null); scripted = false;
 
   // then the film: chapter II, the village cooking for him
-  toCut(SHOTS[3].a, SHOTS[5].a, () => battleAct(0), () => {   // the feeding, then he grows and mounts the iron horse
+  toCut(SHOTS[3].a, SHOTS[5].a, rideOut, () => {   // the feeding, then he grows and mounts the iron horse
     play = null; [vMom, ...vFolk].forEach(c => c.root.visible = false);
     for (const a of [VA.mom, ...VA.folk]) { a.on = false; a.to = null; }
   });
@@ -575,22 +577,74 @@ async function envoyNight() {
   motherAsks();
 }
 
-// —— Act 3 — the battle (battle.js): ride the iron horse through the invaders; the staff breaks, then the bamboo ——
+// —— the open world, from the ride out to the summit: Sóc Sơn's set, with the battlefield (battle.js's G) on the plain at its
+// foot and a copy of the village beyond it; cutscenes put the battlefield back in its own set for the film
+const PY = PLAIN, BO = new THREE.Vector3(44, PY, 361);   // the plain's height; the battlefield's origin (he charges along +x, onto the mountain's foot)
+const villG = new THREE.Group(); villG.position.y = PY; summit.scene.add(villG);
+const VIL = buildVillagePlan(villG, { at: (x, z) => [-84 - x, 361 - z], rot: Math.PI, ground: true, home: true });   // its gate faces the battlefield
+const GATE = new THREE.Vector3(-56, PY, 356.4), MID = new THREE.Vector3(-10, PY, 355);   // just outside the gate; between village and battlefield
+const WORLD = { scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
+const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; };
+const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; };
+const worldLight = () => { summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5; };   // the low sun leaves the plain and slopes too dark to read
+const freshFoes = () => battle.pos.map(([x, z, r]) => ({ x, z, r, alive: true, fled: false, hp: 2, cd: 0, stun: 0, hitT: -9 }));
+function moveFoes(dt, p, won) {   // standing invaders close in round the horse; when the battle is won they run for their camp
+  for (const [i, f] of foes.entries()) {
+    if (!f.alive || f.fled || f.stun > clock) { f.walking = false; continue; }
+    const tx = won ? f.x : p.x + Math.cos(i * 2.4) * 5.5, tz = won ? -30 : p.z + Math.sin(i * 2.4) * 5, dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz);
+    f.walking = (won || Math.hypot(f.x - p.x, f.z - p.z) < 40) && d > .3;
+    if (f.walking) { const st = Math.min(d, (won ? 5 : 2.2) * dt); f.x += dx / d * st; f.z += dz / d * st; f.dx = dx; }
+    if (won && f.z < -24) f.fled = true;
+  }
+}
+function drawFoes() {
+  camera.updateMatrixWorld(); _R.setFromMatrixColumn(camera.matrixWorld, 0);
+  foes.forEach((f, i) => {
+    const m = battle.men[i], dn = battle.down[i];
+    m.root.visible = f.alive && !f.fled; dn.root.visible = !f.alive;
+    if (m.root.visible) { m.root.position.set(f.x, 0, f.z); m.frame(clock - f.hitT < .25 || f.stun > clock ? 'recoil' : f.walking ? 'w' + ((Math.floor(clock * 10) + i) % 4) : 'idle'); m.face(camera, (f.dx ?? 1) * _R.x < 0); }
+    if (dn.root.visible) { dn.root.position.set(f.x, 0, f.z); dn.frame('down'); dn.face(camera, f.r > .5); }
+  });
+}
+// wind on the mountain: looped noise through a band-pass, louder and brighter the higher he rides
+let wind = null;
+function windOn() {
+  if (wind) return;
+  const n = AC.sampleRate * 2, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; s.loop = true; f.type = 'bandpass'; f.Q.value = .8; g.gain.value = 0;
+  s.connect(f).connect(g).connect(AC.destination); s.start(); wind = { s, f, g };
+}
+function windOff() { if (!wind) return; wind.g.gain.setTargetAtTime(0, AC.currentTime, .3); wind.s.stop(AC.currentTime + 1.5); wind = null; }
+// birds: a flock bursts from a grove as he rides past it, flapping up and away from him
+const rnd = k => { const s = Math.sin(k * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+let flock = null;
+const birds = particles(24, (i, t, o) => {
+  const age = flock ? t - flock.t : 99; if (age > 8) { o.a = 0; return; }
+  const sp = 5 + rnd(i) * 3;
+  o.x = flock.x + (rnd(i + 50) - .5) * 5 + flock.dx * age * sp + Math.sin(age * 2 + i) * .8;
+  o.z = flock.z + (rnd(i + 90) - .5) * 5 + flock.dz * age * sp + Math.cos(age * 2.3 + i) * .8;
+  o.y = flock.y + 1.5 + age * (2 + rnd(i + 20) * 2.5);
+  o.s = .22 + .14 * Math.abs(Math.sin(t * 16 + i * 1.7)); o.a = Math.min(1, (8 - age) / 2); o.r = o.g = o.b = .06;
+}, { blend: THREE.NormalBlending });
+summit.scene.add(birds);
+
+// —— Act 3 — the battle: ride the iron horse through the invaders; the staff breaks, then the bamboo ——
 const CHARGE = SHOTS[5], BAM = SHOTS[6], GOAL = 25, HP = 100;   // invaders to drive back with the staff, then as many with the bamboo; his strength
 const GROVE = [...Array(26)].map((_, i) => [44 + (i % 9) * 1.6 + Math.sin(i) * .6, -10 + Math.floor(i / 9) * 1.4, 1]);   // battle.js's bamboo clump
 let foes = [], kills = 0, farX = -26, hp = HP;   // farX: the furthest he has ridden; the grass burns behind it
 const flicker = () => .8 + .2 * Math.sin(clock * 37) * Math.sin(clock * 23);
-function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
-  if (!phase || !foes.length) { foes = battle.pos.map(([x, z, r]) => ({ x, z, r, alive: true, fled: false, hp: 2, cd: 0, stun: 0, hitT: -9 })); kills = phase ? GOAL : 0; farX = -26; }
+function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamboo; from: where he rode in (battlefield coordinates)
+  toWorld();
+  if (!phase || !foes.length) { foes = freshFoes(); kills = phase ? GOAL : 0; farX = -26; }
   const start = foes.map(f => ({ ...f })), kills0 = kills;   // if he is overwhelmed, this half starts again from here
-  const p = phase ? new THREE.Vector3(38.1, 0, 0) : new THREE.Vector3(-24, 0, 0), dir = new THREE.Vector3(1, 0, 0);
-  const o = { speed: 7, solids: GROVE, r: 1.2, bounds: [-32, 66, -15, 13], flip: false };
+  const p = from ?? (phase ? new THREE.Vector3(38.1, 0, 0) : new THREE.Vector3(-24, 0, 0)), dir = new THREE.Vector3(1, 0, 0);
+  const o = { speed: 7, solids: GROVE, r: 1.2, bounds: [-40, 72, -28, 22], flip: false };
   const goal = GOAL * (phase + 1), reach = phase ? 8.5 : 6.5;
-  let act = null, ready = 0, fireReady = 0, walk = 0, won = false, hurt = -9, calm = 0; hp = HP;
-  yaw = -Math.PI / 2; pitch = .32; lift = 0; scripted = false;
-  const score = () => hint(won ? 'The invaders flee! Ride on to Sóc Sơn…' : `Invaders driven back: ${kills} / ${goal}`);
+  let act = null, ready = 0, fireReady = 0, walk = 0, hurt = -9, calm = 0; hp = HP;
+  if (!from) { yaw = -Math.PI / 2; pitch = .32; lift = 0; } scripted = false;
+  const score = () => hint(`Invaders driven back: ${kills} / ${goal}`);
   $('hud').style.display = 'flex'; score(); keysLine('WASD ride · mouse look (click) · Space / click swing · F breathe fire · Shift gallop · P settings');
-  playMix(CHARGE.a, BAM.a, true);
+  if (!from) playMix(CHARGE.a, BAM.a, true);   // riding in, the charge music is already playing
   const rel = f => { const rx = f.x - p.x, rz = f.z - p.z; return [Math.hypot(rx, rz), rx * dir.x + rz * dir.z, Math.abs(rx * dir.z - rz * dir.x), rx, rz]; };
   const strike = (hit, max, dmg) => {   // the blow lands on the nearest `max` invaders it reaches
     foes.filter(f => f.alive && !f.fled && hit(...rel(f))).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, max).forEach(f => {
@@ -601,7 +655,7 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
     score();
   };
   attack = kind => {
-    if (act || won || clock < (kind === 'fire' ? fireReady : ready)) return;
+    if (act || clock < (kind === 'fire' ? fireReady : ready)) return;
     act = { kind, t: clock + (kind === 'fire' ? .8 : .35) };
     if (kind === 'fire') { fireReady = clock + 4; strike((d, along, lat) => along > 2 && along < 13 && lat < 3.5, 8, 2); }
     else { ready = clock + .6; strike(d => d < reach, phase ? 4 : 3, 2); }   // a sweep all the way round him
@@ -611,15 +665,9 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
     const px = p.x, pz = p.z, moving = !act && walker(p, o, dt); if (moving) walk += dt;
     if (Math.hypot(p.x - px, p.z - pz) > 1e-4) dir.set(p.x - px, 0, p.z - pz).normalize();   // blows and breath go the way he rides
     farX = Math.max(farX, p.x); battle.setX(farX);
-    for (const [i, f] of foes.entries()) {   // standing invaders close in round the horse; when the battle is won they run for their camp
-      if (!f.alive || f.fled || f.stun > clock) { f.walking = false; continue; }
-      const tx = won ? f.x : p.x + Math.cos(i * 2.4) * 5.5, tz = won ? -30 : p.z + Math.sin(i * 2.4) * 5, dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz);
-      f.walking = (won || Math.hypot(f.x - p.x, f.z - p.z) < 40) && d > .3;
-      if (f.walking) { const st = Math.min(d, (won ? 5 : 2.2) * dt); f.x += dx / d * st; f.z += dz / d * st; f.dx = dx; }
-      if (won && f.z < -24) f.fled = true;
-    }
+    moveFoes(dt, p, false);
     // the three nearest who can reach him thrust their spears, each on its own beat; away from them he gets his strength back
-    const close = won ? [] : foes.filter(f => f.alive && f.stun < clock && Math.hypot(f.x - p.x, f.z - p.z) < 6.5).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, 3);
+    const close = foes.filter(f => f.alive && f.stun < clock && Math.hypot(f.x - p.x, f.z - p.z) < 6.5).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, 3);
     for (const f of close) if (clock > f.cd) { if (f.cd) { hp -= 3; hurt = clock; f.hitT = clock; f.cd = clock + 2 + f.r * 1.5; } else f.cd = clock + .5 + f.r * .5; }   // first thrust soon after he arrives
     calm = close.length ? 0 : calm + dt; if (calm > 1.5) hp = Math.min(HP, hp + 15 * dt);
     $('hpbar').firstChild.style.width = Math.max(0, hp) + '%'; $('hurt').style.opacity = clock - hurt < .2 ? 1 : 0;
@@ -628,49 +676,54 @@ function battleAct(phase = 0) {   // 0: the iron staff; 1: the bamboo
       play = null; attack = null; hint('Gióng is overwhelmed! The invaders regroup…'); $('hurt').style.opacity = 0;
       return fade(1, 900).then(() => { foes = start.map(f => ({ ...f })); kills = kills0; clock = 0; battleAct(phase); fade(0, 700); });
     }
-    if (!won && kills >= goal) {
-      if (!phase) { attack = null; play = null; return toCut(BAM.a, T.rip + 1.2, () => battleAct(1)); }   // the iron staff breaks; he tears up the bamboo
-      won = true; score(); wait(4.5).then(() => { if (play) summitAct(); });
+    if (kills >= goal) {
+      attack = null; play = null;
+      if (!phase) return toCut(BAM.a, T.rip + 1.2, () => battleAct(1));   // the iron staff breaks; he tears up the bamboo
+      return summitAct(false, p.clone().add(BO));                         // they flee; he rides straight on to Sóc Sơn
     }
-    frame(battle, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
-      chase(p, 18, 4.5, 0, [], dt); camera.updateMatrixWorld(); _R.setFromMatrixColumn(camera.matrixWorld, 0);
+    frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
+      const pw = p.clone().add(BO);
+      chase(pw, 18, 4.5, PY, [], dt); worldLight();
       const R = battle.rider, gal = Math.floor(clock * 9) % 4;
       R.root.position.copy(p); R.root.scale.setScalar(battle.S);
       R.frame(act ? (act.kind === 'fire' ? 'fire' : phase ? 'swing' : 'standUp') : moving ? (phase ? 'gb' : 'gs') + gal : phase ? 'gb0' : 'stand');
       R.face(camera, o.flip);
-      foes.forEach((f, i) => {
-        const m = battle.men[i], dn = battle.down[i];
-        m.root.visible = f.alive && !f.fled; dn.root.visible = !f.alive;
-        if (m.root.visible) { m.root.position.set(f.x, 0, f.z); m.frame(clock - f.hitT < .25 || f.stun > clock ? 'recoil' : f.walking ? 'w' + ((Math.floor(clock * 10) + i) % 4) : 'idle'); m.face(camera, (f.dx ?? 1) * _R.x < 0); }
-        if (dn.root.visible) { dn.root.position.set(f.x, 0, f.z); dn.frame('down'); dn.face(camera, f.r > .5); }
-      });
+      drawFoes();
       const fireK = act?.kind === 'fire' ? flicker() : !phase && moving && gal % 2 === 0 ? .4 : .05;
       const mouth = p.clone().addScaledVector(dir, 32 / 30 * battle.S).setY(36 / 30 * battle.S);
       battle.breath.position.copy(mouth).addScaledVector(dir, 2); battle.breath.intensity = 90 * fireK;
       battle.bHalo.position.copy(mouth).addScaledVector(dir, 1.6); battle.bHalo.material.opacity = fireK;
-      const near = foes.filter(f => f.alive && !won).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-      if (near && Math.hypot(near.x - p.x, near.z - p.z) > 20) drawGuide(battle.scene, p, near, 0, 2.2, clock, 3.2); else guide.visible = false;
-      const subj = new THREE.Vector3(p.x, 3.5, p.z); post.dof.focus = camera.position.distanceTo(subj);
+      const near = foes.filter(f => f.alive).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      if (near && Math.hypot(near.x - p.x, near.z - p.z) > 20) drawGuide(summit.scene, pw, { x: near.x + BO.x, z: near.z + BO.z }, PY, 2.2, clock, 3.2); else guide.visible = false;
+      const subj = new THREE.Vector3(pw.x, PY + 3.5, pw.z); post.dof.focus = camera.position.distanceTo(subj);
       return { subj };
     }, true);
   };
 }
 
 // —— Act 4 — Sóc Sơn (summit.js): ride up the mountain itself; cliffs turn you back, their breaks lead on; then the pine ——
+// the same loop rides out from the village to the battle (out), and on from the battle to the top
 const PINE = new THREE.Vector3(-3.4, 0, -2.2), CLIMB = 1.25;   // CLIMB: the steepest rise per unit he can ride up (cliffs are ~7)
-function summitAct(atTop = false) {
+const rideOut = () => summitAct(false, null, true);
+function summitAct(atTop = false, from = null, out = false) {   // from: where he is in the world (no fade: he rides straight on)
   attack = null; $('hud').style.display = 'none';
-  fade(1, 600).then(() => {
-    const p = atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
+  const go = () => {
+    toWorld();
+    const p = from ? from.clone() : out ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     p.y = hAt(p.x, p.z);
-    const o = { speed: 8, solids: [[PINE.x, PINE.z, 1.6], ...summit.solids], r: 1, bounds: [-460, 460, -460, 460], flip: false };
-    let walk = 0, steep = -9, top = false, wi = atTop ? WAY.length : 0;
-    yaw = Math.atan2(p.x, p.z); pitch = .35; lift = 0; clock = 0; interact = null;
+    if (out) { foes = freshFoes(); kills = 0; farX = -26; }
+    else if (!foes.length) { foes = freshFoes().map(f => ({ ...f, fled: true })); farX = 66; }   // straight here (debug): the battle is already won
+    battle.setX(farX);
+    const o = { speed: 8, solids: [[PINE.x, PINE.z, 1.6], ...summit.solids, ...VIL.circles, ...GROVE.map(([x, z, r]) => [x + BO.x, z + BO.z, r])], boxes: VIL.boxes, r: 1, bounds: [-460, 460, -460, 460], flip: false };
+    let walk = 0, steep = -9, top = false, view = -9, wi = atTop ? WAY.length : 0;
+    if (!from) { yaw = out ? -Math.PI / 2 : Math.atan2(p.x, p.z); pitch = .35; lift = 0; clock = 0; }
+    const t0 = clock, seen = new Set(); interact = null; flock = null;
+    if (!out) windOn();
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
-    playMix(SHOTS[7].a, bar(30), true);
+    if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
     play = dt => {
-      const ox = p.x, oz = p.z;
-      let moving = walker(p, o, dt);
+      const ox = p.x, oz = p.z, viewing = clock - view < 5;
+      let moving = !viewing && walker(p, o, dt);
       if (moving) {   // the ground decides: too steep a rise and he stops
         const ny = hAt(p.x, p.z);
         if (ny - p.y > Math.hypot(p.x - ox, p.z - oz) * CLIMB) { p.x = ox; p.z = oz; moving = false; steep = clock; } else p.y = ny;
@@ -678,35 +731,54 @@ function summitAct(atTop = false) {
       if (moving) walk += dt;
       let r = Math.hypot(p.x, p.z);
       if (r > 440) { p.x *= 440 / r; p.z *= 440 / r; r = 440; p.y = hAt(p.x, p.z); }   // the plain ends where the mountain's mesh does
-      if (!top && r < 7) { top = true; }
-      while (wi < WAY.length && (Math.hypot(WAY[wi].x - p.x, WAY[wi].z - p.z) < 8 || r < WAY[wi].rc - 5)) wi++;   // reached, or already above that band
-      to.copy(WAY[wi] ?? PINE).setY(0);
-      hint(top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : 'Ride up Sóc Sơn');
-      const close = p.distanceTo(PINE) < 4.5;
+      if (!top && r < 7) { top = true; view = clock; }   // at the top: look back over the land he came from
+      if (out) {
+        const lx = p.x - BO.x, lz = p.z - BO.z;
+        if (lx > -28 && Math.abs(lz) < 16) { play = null; return battleAct(0, new THREE.Vector3(lx, 0, lz)); }   // into the battle, no cut
+        to.set(BO.x - 24, 0, BO.z);
+      } else {
+        moveFoes(dt, null, true);
+        while (wi < WAY.length && (Math.hypot(WAY[wi].x - p.x, WAY[wi].z - p.z) < 8 || r < WAY[wi].rc - 5)) wi++;   // reached, or already above that band
+        to.copy(WAY[wi] ?? PINE).setY(0);
+        for (const [gx, gz, gi] of summit.groves) {
+          const d = Math.hypot(gx - p.x, gz - p.z);
+          if (d < 20 && !seen.has(gi) && (!flock || clock - flock.t > 4)) { seen.add(gi); flock = { x: gx, y: hAt(gx, gz), z: gz, t: clock, dx: (gx - p.x) / (d || 1), dz: (gz - p.z) / (d || 1) }; break; }
+        }
+      }
+      birds.userData.update(clock);
+      if (wind) { const lv = 1 - p.y / PY, gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
+      hint(out ? 'Ride out to meet the invaders' : viewing ? 'Phù Đổng and the battlefield, far below' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : from && clock - t0 < 4 ? 'The invaders flee! Ride on to Sóc Sơn…' : 'Ride up Sóc Sơn');
+      const close = !out && !viewing && p.distanceTo(PINE) < 4.5;
       $('talk').textContent = close ? 'E — hang up your armour' : '';
       interact = close ? () => {
         interact = null; play = null; $('talk').textContent = ''; hint('');
         toCut(bar(30) - .1, DUR, theEnd);   // the film: the armour on the pine, he rises as a light, the field and the title
       } : null;
-      frame(summit, SHOTS[7].a + .5, SHOTS[7], () => {
-        chase(p, 17, 4, p.y, [], dt, hAt);
-        summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5;   // the low sun leaves the slopes too dark to read
-        const R = summit.rider; R.root.position.copy(p); R.root.scale.setScalar(summit.S);
-        R.frame(moving ? 'gs' + (Math.floor(walk * 9) % 4) : 'stand'); R.face(camera, o.flip);
-        if (!close) drawGuide(summit.scene, p, to, hAt, 1.6, clock, 4.5); else guide.visible = false;
-        const subj = new THREE.Vector3(p.x, p.y + 3, p.z); post.dof.focus = camera.position.distanceTo(subj);
+      frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
+        if (viewing) {   // the camera swings out past him and looks down on the battlefield and the village
+          const k = Math.min(1, (clock - view) / 2.5), e = k * k * (3 - 2 * k), d = Math.hypot(MID.x, MID.z);
+          camera.position.set(-MID.x / d * 12 + 9, p.y + 9 + e * 12, -MID.z / d * 12); camera.fov = 40 - e * 18; camera.updateProjectionMatrix();   // beside the pine, closing in on the far plain
+          camera.lookAt(new THREE.Vector3(p.x, p.y + 4, p.z).lerp(MID, e)); summit.scene.fog.density = .0011;
+        } else { summit.scene.fog.density = .0028; chase(p, 17, 4, p.y, [], dt, hAt); }
+        worldLight();
+        const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
+        R.frame(moving ? (out ? 'gs' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
+        battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
+        drawFoes();
+        if (!close && !viewing) drawGuide(summit.scene, p, to, hAt, 1.6, clock, 4.5); else guide.visible = false;
+        const subj = viewing ? MID : new THREE.Vector3(p.x, p.y + 3, p.z); post.dof.focus = camera.position.distanceTo(subj);
         return { subj };
       }, true);
     };
-    fade(0, 800);
-  });
+  };
+  if (from) go(); else fade(1, 600).then(() => { go(); fade(0, 800); });
 }
 
 // cutscene: the film from a to b, then the next act
 const ALL_BLOCKERS = () => [...HUT_BLOCK, ...WALL_BLOCK].flatMap(b => b.objs);
 async function toCut(a, b, next, before) {
   await fade(1, 500); guide.visible = false; ov.clearRect(0, 0, W, H); interact = null; say(null); $('talk').textContent = '';
-  fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); before?.();
+  fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); toFilm(); windOff(); before?.();
   attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none'; hidePrint(a < SHOTS[1].a);   // the opening cutscene stays at the hidden print
   cut = { a, b, t0: AC.currentTime, skip: false }; playMix(a, b); keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
   fade(0, 500);
@@ -733,7 +805,8 @@ const PARTS = [   // [name, start, link: game.html?part=<link>]
   ['Stage 2: the baby', act2, 'baby'],
   ['The envoy at night', envoyNight, 'envoy'],
   ['The mother asks the village', motherAsks, 'mother'],
-  ['Cutscene: the feeding, the iron horse', () => toCut(SHOTS[3].a, SHOTS[5].a, () => battleAct(0)), 'feeding'],
+  ['Cutscene: the feeding, the iron horse', () => toCut(SHOTS[3].a, SHOTS[5].a, rideOut), 'feeding'],
+  ['Ride out from the village', rideOut, 'ride'],
   ['Battle: the iron staff', () => { foes = []; battleAct(0); }, 'battle'],
   ['Cutscene: the staff breaks', () => { foes = []; toCut(BAM.a, T.rip + 1.2, () => battleAct(1)); }, 'staff-breaks'],
   ['Battle: the bamboo', () => { foes = []; battleAct(1); }, 'bamboo'],
@@ -752,7 +825,7 @@ function jump(fn) {
   [momW, ...folk, vMom, ...vFolk].forEach(c => c.root.visible = false); house.mom.root.visible = true;   // every scripted cast off stage
   for (const a of [A.env, A.mom, ...A.folk, VA.mom, ...VA.folk]) { a.on = false; a.to = null; }
   Object.assign(stage, { boy: 'lieOpen', kneel: 'kneel', talker: null });
-  AC.resume(); clock = 0; fade(0, 300); fn();
+  windOff(); AC.resume(); clock = 0; fade(0, 300); fn();
 }
 for (const [name, fn, link] of PARTS) { const b = document.createElement('button'); b.textContent = name; b.title = '?part=' + link; b.onclick = e => { e.stopPropagation(); jump(fn); }; $('dbgList').appendChild(b); }
 
@@ -802,4 +875,4 @@ menu(); requestAnimationFrame(loop);
   } else if (q.has('debug')) debug(true);
 }
 // for automated checks: jump to a state
-window.GAME = { act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
+window.GAME = { summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };

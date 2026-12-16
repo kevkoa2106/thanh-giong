@@ -1,6 +1,6 @@
 // Pixel characters for Thánh Gióng: drawn pixel by pixel (3/4 side view facing right), one frame per pose → atlas → lit billboard
 import * as THREE from 'three';
-import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797378832';
+import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797379954';
 
 export const SPX = 1 / 30;   // character pixel → metres
 const R = (cols) => ramp(cols, .22);
@@ -318,6 +318,7 @@ export function atlas(kind) {
   return { tex, em, names, n, FW, FH, canvas: P.c };
 }
 
+const _w = new THREE.Vector3(), wp = o => o.parent && !o.parent.isScene ? o.getWorldPosition(_w) : o.position;   // inside a moved group (the game's world), face from where it really stands
 // A character billboard: frame(name), face(cam), and an optional tilt toward a steep camera
 export function makeChar(kind, o = {}) {
   const A = atlas(kind), tex = o.shareTex ? A.tex : A.tex, em = A.em;
@@ -327,7 +328,7 @@ export function makeChar(kind, o = {}) {
   return {
     root, mesh, atlas: A, blob: sh,
     frame(name) { const i = A.names.indexOf(name); if (i < 0) throw new Error(kind + ': no frame ' + name); tex.offset.x = em.offset.x = i / A.n; },
-    face(cam, flip = false, pitch = 0) { root.rotation.set(0, Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z), 0); mesh.rotation.x = -pitch; mesh.scale.x = flip ? -1 : 1; },
+    face(cam, flip = false, pitch = 0) { root.rotation.set(0, Math.atan2(cam.position.x - wp(root).x, cam.position.z - wp(root).z), 0); mesh.rotation.x = -pitch; mesh.scale.x = flip ? -1 : 1; },
   };
 }
 // Many copies of one character sharing the atlas but each with its own frame (crowds)
@@ -337,7 +338,7 @@ export function crowd(kind, n) {
     const tex = A.tex.clone(), em = A.em.clone(); tex.needsUpdate = em.needsUpdate = true;
     const mesh = billboard(tex, A.FW * SPX, A.FH * SPX, { em, emCol: '#ffffff', emI: 2.4 });
     const root = new THREE.Group(); root.add(mesh); const sh = blob(A.FW * SPX * .3, .45); sh.position.y = .02; root.add(sh);
-    list.push({ root, mesh, frame(name) { const j = A.names.indexOf(name); tex.offset.x = em.offset.x = j / A.n; }, face(cam, flip = false, pitch = 0) { root.rotation.set(0, Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z), 0); mesh.rotation.x = -pitch; mesh.scale.x = flip ? -1 : 1; } });
+    list.push({ root, mesh, frame(name) { const j = A.names.indexOf(name); tex.offset.x = em.offset.x = j / A.n; }, face(cam, flip = false, pitch = 0) { root.rotation.set(0, Math.atan2(cam.position.x - wp(root).x, cam.position.z - wp(root).z), 0); mesh.rotation.x = -pitch; mesh.scale.x = flip ? -1 : 1; } });
   }
   return list;
 }

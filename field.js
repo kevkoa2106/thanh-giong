@@ -1,12 +1,12 @@
 // Set 1 — the rice field at Phù Đổng. Shot 'field' (dawn, the footprint) and 'fieldEnd' (dusk, ponds and golden bamboo)
 import * as THREE from 'three';
-import { mesh, box, ridge } from './kit.js?v=1797378832';
-import { sky } from './fx.js?v=1797378832';
-import { makeChar } from './chars.js?v=1797378832';
-import { K, bamboo, faceAll, paddyMat, earth, footprint, pond, mist, rig } from './common.js?v=1797378832';
-import { buildVillagePlan } from './villageplan.js?v=1797378832';
-import { T } from './story.js?v=1797378832';
-import { track, seg, ss, lerp } from './vendor/lib.js?v=1797378832';
+import { mesh, box, ridge } from './kit.js?v=1797379954';
+import { sky } from './fx.js?v=1797379954';
+import { makeChar } from './chars.js?v=1797379954';
+import { K, bamboo, faceAll, paddyMat, earth, footprint, pond, mist, rig } from './common.js?v=1797379954';
+import { buildVillagePlan } from './villageplan.js?v=1797379954';
+import { T } from './story.js?v=1797379954';
+import { track, seg, ss, lerp } from './vendor/lib.js?v=1797379954';
 
 export function buildField() {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#d8c6a0', .0042);
@@ -66,6 +66,10 @@ export function buildField() {
     post.dof.focus = cam.position.distanceTo(subj); post.dof.aper = 520 * K; post.dof.maxCoc = 20 * K;
     post.bloom.strength = .45; post.bloom.threshold = .9;
     return { subj, tiltC: end ? .46 : null };
+  }
+  { // Sóc Sơn on the horizon, where the game's world puts it from the village (summit.js): a hazy silhouette past the fog
+    const m = new THREE.Mesh(new THREE.ConeGeometry(330, 162, 11, 1), new THREE.MeshBasicMaterial({ color: '#b4a68c', fog: false }));
+    const d = 700 / Math.hypot(356, 30); m.position.set(356 * d, 81 - 40, 30 * d); scene.add(m);
   }
   return { scene, update, W, village, bams, fp, L };   // W, village (its colliders), bams, fp (the footprint), L (its lights): used by the game
 }

@@ -1,14 +1,14 @@
 // Set 4 — the battlefield in smoke. Shots 'charge' (lateral track with the charge) and 'bamboo' (dive: the staff breaks, the bamboo)
 import * as THREE from 'three';
-import { PX, ramp, texOf, billboard, glow } from './px.js?v=1797378832';
-import { mesh, fire, ridge } from './kit.js?v=1797378832';
-import { sky, flick, particles } from './fx.js?v=1797378832';
-import { makeChar, crowd } from './chars.js?v=1797378832';
-import { K, earth, bamboo, tree, faceAll, rig } from './common.js?v=1797378832';
-import { T, SHOTS } from './story.js?v=1797378832';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797378832';
+import { PX, ramp, texOf, billboard, glow } from './px.js?v=1797379954';
+import { mesh, fire, ridge } from './kit.js?v=1797379954';
+import { sky, flick, particles } from './fx.js?v=1797379954';
+import { makeChar, crowd } from './chars.js?v=1797379954';
+import { K, earth, bamboo, tree, faceAll, rig } from './common.js?v=1797379954';
+import { T, SHOTS } from './story.js?v=1797379954';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797379954';
 
-function bannerTex(seed) {   // invader banner: dark cloth on a pole
+export function bannerTex(seed) {   // invader banner: dark cloth on a pole
   const P = new PX(26, 70), R = ramp(['#1a0c0c', '#3a1414', '#5a1e18', '#7a2a1e'], .3), Pl = ramp(['#1e140c', '#3a2a18'], .3);
   for (let y = 4; y < 70; y++) { P.set(2, y, Pl(.5, 2, y)); P.set(3, y, Pl(.2, 3, y)); }
   for (let y = 6; y < 34; y++) for (let x = 4; x < 24; x++) { const wv = Math.sin(y * .3 + x * .2 + seed) * 2; if (x > 22 + wv * .5 && y > 26) continue; P.set(x, y, R(.35 + (x - 4) / 40 + Math.sin(x * .5 + y * .2) * .15, x, y)); }
@@ -24,6 +24,7 @@ export function buildBattle() {
   // background layers (fill the field once the haze is thin): far hills, near hills, a tree line, the invaders' camp with burning tents
   const r2 = ridge(700, 48, '#8a6a5a', 9, { f: .007 }); r2.position.set(60, 0, -150); scene.add(r2);
   const r0 = ridge(400, 12, '#4a3428', 13, { f: .02 }); r0.position.set(60, 0, -46); scene.add(r0);
+  const n0 = scene.children.length;   // everything after this is the battle itself: the game lifts it into its open world as `G`
   for (let i = 0; i < 26; i++) scene.add(tree(i % 3 ? 'areca' : 'banyan', -40 + i * 6 + Math.sin(i * 2.3) * 2, -32 - (i % 4) * 2.5, i % 3 ? 1.1 : .9, i));
   const tentM = new THREE.MeshStandardMaterial({ color: '#4a2a20', roughness: .9 });
   const camp = [...Array(14)].map((_, i) => { const x = -30 + i * 8.5 + Math.sin(i) * 2, z = -19 - (i % 3) * 3; const c = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 7), tentM); c.position.set(x, 1.3, z); c.castShadow = c.receiveShadow = true; scene.add(c);
@@ -96,5 +97,6 @@ export function buildBattle() {
     if (t > T.rip && t < T.rip + .4) cam.position.y += Math.sin(t * 90) * .12 * (1 - (t - T.rip) / .4);
     return { subj };
   }
-  return { scene, update, rider, men, down, pos, breath, bHalo, S, setX: v => xo = v };   // used by the game
+  const G = new THREE.Group(); scene.children.slice(n0).forEach(o => G.add(o)); scene.add(G);
+  return { scene, update, rider, men, down, pos, breath, bHalo, S, G, setX: v => xo = v };   // used by the game
 }

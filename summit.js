@@ -1,12 +1,13 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow } from './px.js?v=1797378832';
-import { mesh, ridge } from './kit.js?v=1797378832';
-import { sky, stars, particles } from './fx.js?v=1797378832';
-import { makeChar } from './chars.js?v=1797378832';
-import { K, tree, faceAll, rig } from './common.js?v=1797378832';
-import { T, SHOTS } from './story.js?v=1797378832';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797378832';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797379954';
+import { bannerTex } from './battle.js?v=1797379954';
+import { mesh, ridge } from './kit.js?v=1797379954';
+import { sky, stars, particles } from './fx.js?v=1797379954';
+import { makeChar } from './chars.js?v=1797379954';
+import { K, tree, faceAll, rig } from './common.js?v=1797379954';
+import { T, SHOTS } from './story.js?v=1797379954';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797379954';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -26,10 +27,11 @@ const nearRoute = (x, z, w) => ROUTE.slice(1).some((b, i) => {   // within w of 
   return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < w;
 });
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const PLAIN = -MT.H - MT.bands.reduce((s, b) => s + b[1], 0);   // the plain's height, from the foot outward
 export function hAt(x, z) {
   const r = Math.hypot(x, z); if (r <= 7) return 0;
   const th = Math.atan2(z, x), u = Math.min(1, (r - 7) / (MT.R0 - 7));
-  let h = -MT.H * Math.pow(u, .85) + (Math.sin(x * .07) + Math.sin(z * .083 + 1.3) + Math.sin((x + z) * .05 + 2)) * 1.5 * Math.min(1, u * 4);
+  let h = -MT.H * Math.pow(u, .85) + (Math.sin(x * .07) + Math.sin(z * .083 + 1.3) + Math.sin((x + z) * .05 + 2)) * 1.5 * Math.min(1, u * 4) * (1 - sstep(MT.R0 - 60, MT.R0, r));   // flat at the foot: the game's battlefield and village stand there
   for (const [bu, drop, gap] of MT.bands) {
     const rc = 7 + bu * (MT.R0 - 7), d = Math.abs(Math.atan2(Math.sin(th - gap), Math.cos(th - gap))), w = 3 + 31 * sstep(.32, .16, d);
     h -= drop * sstep(rc - w / 2, rc + w / 2, r);
@@ -100,15 +102,15 @@ export function buildSummit() {
   }
   // groves of pine (banyans on the lower slopes) and boulders strewn over the slopes and below the cliffs: only where it
   // is gentle, never on the summit; `solids` are their trunks and rocks for the game to ride round
-  const solids = [], Rn = mulberry(4), gentle = (x, z) => { const y = hAt(x, z); return Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) < .9; };
+  const solids = [], groves = [], landmarks = [], Rn = mulberry(4), gentle = (x, z) => { const y = hAt(x, z); return Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) < .9; };
   for (let gi = 0; gi < 90; gi++) {
     const r0 = 20 + Rn() * (MT.R0 - 10), a0 = gi % 5 < 3 ? .1 + Rn() * 2 : Rn() * Math.PI * 2,   // most where the way up goes (angles .1-2.1)
       n = 4 + Math.floor(Rn() * 7), low = r0 > 230;
     for (let k = 0; k < n; k++) {
       const r = r0 + (Rn() - .5) * 16, a = a0 + (Rn() - .5) * 16 / r0, x = r * Math.cos(a), z = r * Math.sin(a);
-      if (r < 14 || !gentle(x, z) || nearRoute(x, z, 10)) continue;
+      if (r < 14 || r > MT.R0 - 5 || !gentle(x, z) || nearRoute(x, z, 10)) continue;
       const kind = low && Rn() < .35 ? 'banyan' : 'pine', t = tree(kind, x, z, (kind === 'pine' ? 1.1 : .9) + Rn() * .6, solids.length % 6);   // six shared looks, not a texture per tree
-      t.position.y = hAt(x, z); scene.add(t); solids.push([x, z, kind === 'pine' ? .8 : 1.4]);
+      t.position.y = hAt(x, z); scene.add(t); solids.push([x, z, kind === 'pine' ? .8 : 1.4]); if (groves.at(-1)?.[2] !== gi) groves.push([x, z, gi]);
     }
   }
   const rockG = new THREE.DodecahedronGeometry(1, 0), rp = rockG.attributes.position;
@@ -125,10 +127,19 @@ export function buildSummit() {
     rocks.setMatrixAt(ri++, q.matrix); if (sc > 1) solids.push([x, z, sc * .9]);
   }
   rocks.castShadow = rocks.receiveShadow = true; scene.add(rocks);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.y = -70; scene.add(sea);   // a cloud layer half-way down: ride up through it
+  const sea = new THREE.Mesh(new THREE.RingGeometry(900, 6000, 96, 4), new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.y = -70; scene.add(sea);   // a cloud layer half-way down, out past the plain the game rides over
   // far hills, wide enough to fill the view from the summit
   const r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 }); r1.position.set(0, hAt(900, 0) - 1, -900); scene.add(r1);
   const r2 = ridge(4000, 40, '#4a3058', 12, { f: .05, ppm: .6 }); r2.position.set(0, hAt(900, 0) - 1, 900); r2.rotation.y = Math.PI; scene.add(r2);
+  // a landmark beside each break in the cliffs, outer first: a shrine, a stone marker, an invader banner left behind
+  const stoneM = new THREE.MeshStandardMaterial({ color: '#8a8478', roughness: 1, flatShading: true }), roofM = new THREE.MeshStandardMaterial({ color: '#7a3424', roughness: .8, flatShading: true });
+  MT.bands.forEach(([bu, , a], i) => {
+    const rc = 7 + bu * (MT.R0 - 7), b = a + 8 / rc, x = Math.cos(b) * (rc + 6), z = Math.sin(b) * (rc + 6), y = hAt(x, z), g = new THREE.Group();
+    if (i === 0) { g.add(mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2).translate(0, .8, 0), stoneM), mesh(new THREE.ConeGeometry(2.1, 1.4, 4).rotateY(Math.PI / 4).translate(0, 2.3, 0), roofM)); const l = glow('#ffb060', 1.2, 1); l.position.set(0, 1.2, 1.2); g.add(l); }
+    else if (i === 1) g.add(mesh(new THREE.BoxGeometry(1.1, 3.4, .5).translate(0, 1.7, 0), stoneM), mesh(new THREE.BoxGeometry(1.6, .5, 1).translate(0, .25, 0), stoneM));
+    else { const bn = billboard(bannerTex(7), 26 / 24 * 2.2, 70 / 24 * 2.2, { shadow: true }); bn.userData.face = 1; bn.rotation.z = .25; g.add(bn); }
+    g.position.set(x, y, z); if (i < 2) g.rotation.y = -b; scene.add(g); solids.push([x, z, 1.8]); landmarks.push(g);   // the banner is a billboard: it turns itself
+  });
   scene.add(tree('pine', -3.4, -2.2, 1.5, 5));
   const arm = makeChar('armour', { blob: false }); arm.root.scale.setScalar(3); scene.add(arm.root); arm.frame('hung');
   const rider = makeChar('rider', { track: 1 }); scene.add(rider.root);
@@ -163,5 +174,5 @@ export function buildSummit() {
     post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.3;
     return { subj };
   }
-  return { scene, update, rider, S, solids, L };   // used by the game
+  return { scene, update, rider, S, solids, L, groves, landmarks };   // used by the game
 }

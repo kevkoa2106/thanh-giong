@@ -35,6 +35,7 @@ Open the game with `?debug` to get the jump list straight away, or with `?part=<
 | `envoy` | The envoy at night |
 | `mother` | The mother asks the village |
 | `feeding` | Cutscene: the feeding, the iron horse |
+| `ride` | Ride out from the village |
 | `battle` | Battle: the iron staff |
 | `staff-breaks` | Cutscene: the staff breaks |
 | `bamboo` | Battle: the bamboo |
