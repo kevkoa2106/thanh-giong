@@ -1,4 +1,4 @@
-import { climate } from './biomes.js?v=1797425832';
+import { climate } from './biomes.js?v=1797463958';
 
 // Decode the two film stems once. Keep only the current music cue after a crossfade.
 export function soundtrack(ac) {
@@ -27,7 +27,7 @@ export function soundtrack(ac) {
     stems[key] = load(key).catch(e => { console.warn(e); return null; });
   }
 
-  function channel(output) {
+  function channel(output, failed) {
     let active, request;
     function fade(seconds) {
       if (!active) return;
@@ -61,13 +61,83 @@ export function soundtrack(ac) {
             source.start(0, from);
           } else source.start(0, offset, to - offset);
         } catch (e) {
-          if (request === cue) fade(seconds);
+          if (request === cue) { request = null; fade(seconds); failed?.(name); }
           console.warn('Audio unavailable', name, e);
         }
       }
     };
   }
-  const music = channel(dialogue), air = channel(levels.ambience), fx = channel(levels.effects);
+  // Stream long songs as soon as the first frames arrive. Keep the previous
+  // song until playback starts and use the buffered AAC if media playback fails.
+  let playing, pending, requested;
+  const backup = channel(dialogue, name => {
+    if (requested !== name) return;
+    setTimeout(() => {
+      if (requested === name && !playing && !pending) backup.play(name);
+    }, 4000);
+  });
+  function release(track) {
+    clearTimeout(track.timeout);
+    track.audio.onwaiting = track.audio.onplaying = track.audio.onerror = null;
+    track.audio.pause();
+    track.audio.removeAttribute('src');
+    track.audio.load();
+    track.node.disconnect();
+    track.volume.disconnect();
+  }
+  function fadeSong(seconds) {
+    backup.stop(seconds);
+    const old = playing;
+    if (!old) return;
+    playing = null;
+    old.volume.gain.setTargetAtTime(0, ac.currentTime, seconds / 4);
+    setTimeout(() => release(old), seconds * 1000);
+  }
+  const music = {
+    stop(seconds = .4) {
+      requested = null;
+      if (pending) { release(pending); pending = null; }
+      fadeSong(seconds);
+    },
+    async play(name) {
+      if (requested === name) return;
+      requested = name;
+      if (pending) release(pending);
+      pending = null;
+      if (playing?.name === name) return;
+      const audio = new Audio('audio/' + name + '.mp3');
+      audio.loop = true;
+      const node = ac.createMediaElementSource(audio), volume = ac.createGain();
+      volume.gain.value = 0;
+      node.connect(volume).connect(dialogue);
+      const next = pending = { name, audio, node, volume };
+      const fallback = () => {
+        if (pending !== next && playing !== next) return;
+        if (pending === next) pending = null;
+        if (playing === next) playing = null;
+        release(next);
+        if (requested !== name) return;
+        fadeSong(.6);
+        backup.play(name);
+      };
+      audio.onerror = fallback;
+      audio.onwaiting = () => {
+        clearTimeout(next.timeout);
+        next.timeout = setTimeout(fallback, 12000);
+      };
+      audio.onplaying = () => clearTimeout(next.timeout);
+      audio.onwaiting();
+      try {
+        await audio.play();
+        if (pending !== next) return;
+        pending = null;
+        fadeSong(1.5);
+        playing = next;
+        volume.gain.setTargetAtTime(1, ac.currentTime, .28);
+      } catch { fallback(); }
+    }
+  };
+  const air = channel(levels.ambience), fx = channel(levels.effects);
   // Same order and offsets as the loop bank appended by mix.py.
   const beds = ['field', 'night', 'sand', 'battle', 'snow', 'marsh', 'woods'];
   let region;

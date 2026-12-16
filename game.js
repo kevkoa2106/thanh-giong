@@ -1,26 +1,26 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
-import { soundtrack } from './soundtrack.js?v=1797425832';
+import { soundtrack } from './soundtrack.js?v=1797463958';
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797425832';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797425832';
-import { drawPonds } from './ponds.js?v=1797425832';
-import { PLAN } from './villageplan.js?v=1797425832';
-import { buildField } from './field.js?v=1797425832';
-import { buildHouse } from './house.js?v=1797425832';
-import { buildVillage } from './village.js?v=1797425832';
-import { buildBattle } from './battle.js?v=1797425832';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797425832';
-import { animals } from './farm.js?v=1797425832';
-import { buildHamlet } from './hamlet.js?v=1797425832';
-import { particles } from './fx.js?v=1797425832';
-import { drawOverlay, overlayReady } from './ui.js?v=1797425832';
-import { K, faceAll, bamboo } from './common.js?v=1797425832';
-import { glow } from './px.js?v=1797425832';
-import { loadFighter } from './fighter.js?v=1797425832';
-import { buildTemple } from './temple.js?v=1797425832';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797425832';
-import { makeChar, SPX } from './chars.js?v=1797425832';
+import { makePost } from './post_ts.js?v=1797463958';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797463958';
+import { drawPonds } from './ponds.js?v=1797463958';
+import { PLAN } from './villageplan.js?v=1797463958';
+import { buildField } from './field.js?v=1797463958';
+import { buildHouse } from './house.js?v=1797463958';
+import { buildVillage } from './village.js?v=1797463958';
+import { buildBattle } from './battle.js?v=1797463958';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797463958';
+import { animals } from './farm.js?v=1797463958';
+import { buildHamlet } from './hamlet.js?v=1797463958';
+import { particles } from './fx.js?v=1797463958';
+import { drawOverlay, overlayReady } from './ui.js?v=1797463958';
+import { K, faceAll, bamboo } from './common.js?v=1797463958';
+import { glow } from './px.js?v=1797463958';
+import { loadFighter } from './fighter.js?v=1797463958';
+import { buildTemple } from './temple.js?v=1797463958';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797463958';
+import { makeChar, SPX } from './chars.js?v=1797463958';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -101,7 +101,10 @@ const AC = new AudioContext();
 const sound = soundtrack(AC);
 // Browsers require a user gesture before menu music can start.
 for (const event of ['pointerdown', 'keydown']) {
-  addEventListener(event, () => AC.resume(), { once: true });
+  addEventListener(event, () => {
+    AC.resume();
+    if ($('menu').style.display === 'flex') sound.music.play('ripples');
+  }, { once: true });
 }
 const setting = (k, d) => { try { const v = localStorage.getItem('tg.' + k); return v == null ? d : v; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem('tg.' + k, v); } catch {} };
@@ -1309,7 +1312,8 @@ async function toCut(a, b, next, before) {
 async function theEnd() { hint(''); sound.stop(1); $('end').style.display = 'flex'; await fade(0, 800); setTimeout(menu, 5000); }
 
 function menu() {
-  sound.music.play('ripples'); sound.bed('field');
+  if (AC.state === 'running') sound.music.play('ripples');
+  sound.bed('field');
   play = null; interact = null; attack = null; $('hud').style.display = 'none'; document.exitPointerLock(); $('end').style.display = 'none'; $('menu').style.display = 'flex'; hint(''); keysLine(''); fade(0, 800);
   const Wm = field.W;
   placePrint(new THREE.Vector3(START[0],0,START[1]));
@@ -1368,12 +1372,20 @@ function rangeRow(id, get, set, show) {
   el.oninput = () => { set(+el.value); out.textContent = show(+el.value); };
 }
 for (const [id, bus] of Object.entries(sound.levels)) {
-  let value = +setting(id, 100);
+  let value = Number(setting(id, 100));
+  if (!Number.isFinite(value) || value < 0 || value > 100) value = 100;
   bus.gain.value = value / 100;
+  if (id === 'music') $('unmute').hidden = value > 0;
   rangeRow(id, () => value, v => {
+    if (id === 'music') $('unmute').hidden = v > 0;
     value = v; bus.gain.setTargetAtTime(v / 100, AC.currentTime, .05); store(id, v);
   }, v => v + '%');
 }
+$('unmute').onclick = () => {
+  $('music').value = 100;
+  $('music').dispatchEvent(new Event('input'));
+  sound.music.play('ripples');
+};
 rangeRow('sens', () => sens, v => { sens = v; store('sens', v); }, v => v.toFixed(2) + '×');
 segRow('fps', ['30', '60', '120', 'Unlimited'], () => fps, k => { fps = k; store('fps', k); });
 function settings(open) {
