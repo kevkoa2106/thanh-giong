@@ -3,9 +3,9 @@
 // runs to the temple's square (with its pond, as a đình has); the main lane leaves the village where the game's ride
 // out begins. Everything is placed in world x/z on the plain; the group passed in sets the height.
 import * as THREE from 'three';
-import { mesh } from './kit.js?v=1797391720';
-import { hut, tree, bamboo, earth, paddyMat, pond, thatch } from './common.js?v=1797391720';
-import { mulberry } from './vendor/lib.js?v=1797391720';
+import { mesh } from './kit.js?v=1797392241';
+import { hut, tree, bamboo, earth, paddyMat, pond, thatch } from './common.js?v=1797392241';
+import { mulberry } from './vendor/lib.js?v=1797392241';
 
 export function buildHamlet(G, o) {   // o: { exit: [x, z] where the main lane leaves, centre: [x, z], temple: [x, z], seed }
   const R = mulberry(o.seed ?? 7), r = (a, b) => a + (b - a) * R(), circles = [], huts = [];

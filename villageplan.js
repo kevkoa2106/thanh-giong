@@ -2,9 +2,9 @@
 // Plan coordinates: Gióng's house at the origin, front facing +z; the village gate in the west hedge at (-24, 4.6),
 // opening west onto the paddy. A set places the plan with `at` (plan → world) and `rot` (the same turn, for meshes).
 import * as THREE from 'three';
-import { glow } from './px.js?v=1797391720';
-import { mesh, box } from './kit.js?v=1797391720';
-import { thatch, earth, woodM, tree, bamboo, hut } from './common.js?v=1797391720';
+import { glow } from './px.js?v=1797392241';
+import { mesh, box } from './kit.js?v=1797392241';
+import { thatch, earth, woodM, tree, bamboo, hut } from './common.js?v=1797392241';
 
 export const PLAN = {
   bounds: [-24, 20, -20, 24],                     // the bamboo hedge around the village (x0, x1, z0, z1)

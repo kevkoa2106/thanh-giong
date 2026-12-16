@@ -1,21 +1,21 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797391720';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797391720';
-import { buildField } from './field.js?v=1797391720';
-import { buildHouse } from './house.js?v=1797391720';
-import { buildVillage } from './village.js?v=1797391720';
-import { buildBattle } from './battle.js?v=1797391720';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797391720';
-import { buildHamlet } from './hamlet.js?v=1797391720';
-import { particles } from './fx.js?v=1797391720';
-import { drawOverlay, overlayReady } from './ui.js?v=1797391720';
-import { K, faceAll, bamboo } from './common.js?v=1797391720';
-import { glow } from './px.js?v=1797391720';
-import { loadFighter } from './fighter.js?v=1797391720';
-import { buildTemple } from './temple.js?v=1797391720';
-import { makeChar } from './chars.js?v=1797391720';
+import { makePost } from './post_ts.js?v=1797392241';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797392241';
+import { buildField } from './field.js?v=1797392241';
+import { buildHouse } from './house.js?v=1797392241';
+import { buildVillage } from './village.js?v=1797392241';
+import { buildBattle } from './battle.js?v=1797392241';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797392241';
+import { buildHamlet } from './hamlet.js?v=1797392241';
+import { particles } from './fx.js?v=1797392241';
+import { drawOverlay, overlayReady } from './ui.js?v=1797392241';
+import { K, faceAll, bamboo } from './common.js?v=1797392241';
+import { glow } from './px.js?v=1797392241';
+import { loadFighter } from './fighter.js?v=1797392241';
+import { buildTemple } from './temple.js?v=1797392241';
+import { makeChar } from './chars.js?v=1797392241';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -811,7 +811,7 @@ async function templeScene() {
     temple.userData.rider.face(camera, true);
     if (dolly >= 0) {   // through the middle arch to the statue in the hall
       const k = Math.min(1, (clock - dolly) / 6), e = k * k * (3 - 2 * k);
-      stage.cam = [wy(TEMPLE.x + 10 * (1 - e), TEMPLE.z + 34 - 26 * e, 7.5 - 4.6 * e), wy(TEMPLE.x, TEMPLE.z - 2 + .8 * e, 5 - 2.4 * e), 40 - 6 * e];   // through the gate, up the steps, to the open doors
+      stage.cam = [wy(TEMPLE.x + 10 * (1 - e) * (1 - e), TEMPLE.z + 34 - 26 * e, 7.5 - 4.6 * Math.pow(e, .7)), wy(TEMPLE.x, TEMPLE.z - 2 + .8 * e, 5 - 2.4 * e), 40 - 6 * e];   // through the gate's middle arch, up the steps, to the open doors
       stage.subj = () => wy(TEMPLE.x, TEMPLE.z - 1.2 * e, 4 - 1.4 * e); temple.userData.hallLamp.intensity = 5 * e;
     }
   });

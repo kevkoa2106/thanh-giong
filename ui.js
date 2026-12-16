@@ -1,5 +1,5 @@
 // 2D overlay (drawn in 1920×1080 units, scaled to the 1280×720 canvas): chapter cards, dialogue boxes, subtitles, title, cuts
-import { VO, SHOTS, T, CARDS, DUR, bar, B } from './story.js?v=1797391720';
+import { VO, SHOTS, T, CARDS, DUR, bar, B } from './story.js?v=1797392241';
 
 const cv = document.getElementById('ov'), g = cv.getContext('2d');
 const W = 1920, H = 1080, S = cv.width / W;
