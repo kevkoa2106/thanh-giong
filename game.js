@@ -1,25 +1,25 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797419144';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797419144';
-import { drawPonds } from './ponds.js?v=1797419144';
-import { PLAN } from './villageplan.js?v=1797419144';
-import { buildField } from './field.js?v=1797419144';
-import { buildHouse } from './house.js?v=1797419144';
-import { buildVillage } from './village.js?v=1797419144';
-import { buildBattle } from './battle.js?v=1797419144';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797419144';
-import { animals } from './farm.js?v=1797419144';
-import { buildHamlet } from './hamlet.js?v=1797419144';
-import { particles } from './fx.js?v=1797419144';
-import { drawOverlay, overlayReady } from './ui.js?v=1797419144';
-import { K, faceAll, bamboo } from './common.js?v=1797419144';
-import { glow } from './px.js?v=1797419144';
-import { loadFighter } from './fighter.js?v=1797419144';
-import { buildTemple } from './temple.js?v=1797419144';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797419144';
-import { makeChar, SPX } from './chars.js?v=1797419144';
+import { makePost } from './post_ts.js?v=1797419767';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797419767';
+import { drawPonds } from './ponds.js?v=1797419767';
+import { PLAN } from './villageplan.js?v=1797419767';
+import { buildField } from './field.js?v=1797419767';
+import { buildHouse } from './house.js?v=1797419767';
+import { buildVillage } from './village.js?v=1797419767';
+import { buildBattle } from './battle.js?v=1797419767';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797419767';
+import { animals } from './farm.js?v=1797419767';
+import { buildHamlet } from './hamlet.js?v=1797419767';
+import { particles } from './fx.js?v=1797419767';
+import { drawOverlay, overlayReady } from './ui.js?v=1797419767';
+import { K, faceAll, bamboo } from './common.js?v=1797419767';
+import { glow } from './px.js?v=1797419767';
+import { loadFighter } from './fighter.js?v=1797419767';
+import { buildTemple } from './temple.js?v=1797419767';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797419767';
+import { makeChar, SPX } from './chars.js?v=1797419767';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -920,7 +920,12 @@ function drawWorldStage(dt, extra) {
   frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
     aimStage(); worldLight(); summit.scene.fog.density = .0012; guide.visible = false;
     const R = battle.rider; R.root.visible = !!homeRider;
-    if (homeRider) { R.root.position.copy(homeRider).sub(BO); R.root.scale.setScalar(battle.S); R.frame(talking('GIÓNG') ? 'gb1' : 'gb0'); R.face(camera, true); }
+    if (homeRider) {
+      R.root.position.copy(homeRider).sub(BO); R.root.scale.setScalar(battle.S);
+      R.frame(talking('GIÓNG') ? 'gb1' : 'gb0');
+      // Face the gate during the welcome and keep watching the retreat after battle.
+      R.face(camera, !HA.mom.on || (GATE.x - homeRider.x) * _R.x + (GATE.z - homeRider.z) * _R.z < 0);
+    }
     battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
     drawFoes(); extra?.();
     showCast(cast, () => PY);
