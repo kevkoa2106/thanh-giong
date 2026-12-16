@@ -1,21 +1,21 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797390287';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797390287';
-import { buildField } from './field.js?v=1797390287';
-import { buildHouse } from './house.js?v=1797390287';
-import { buildVillage } from './village.js?v=1797390287';
-import { buildBattle } from './battle.js?v=1797390287';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797390287';
-import { buildVillagePlan } from './villageplan.js?v=1797390287';
-import { particles } from './fx.js?v=1797390287';
-import { drawOverlay, overlayReady } from './ui.js?v=1797390287';
-import { K, faceAll, bamboo } from './common.js?v=1797390287';
-import { glow } from './px.js?v=1797390287';
-import { loadFighter } from './fighter.js?v=1797390287';
-import { buildTemple } from './temple.js?v=1797390287';
-import { makeChar } from './chars.js?v=1797390287';
+import { makePost } from './post_ts.js?v=1797391720';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797391720';
+import { buildField } from './field.js?v=1797391720';
+import { buildHouse } from './house.js?v=1797391720';
+import { buildVillage } from './village.js?v=1797391720';
+import { buildBattle } from './battle.js?v=1797391720';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797391720';
+import { buildHamlet } from './hamlet.js?v=1797391720';
+import { particles } from './fx.js?v=1797391720';
+import { drawOverlay, overlayReady } from './ui.js?v=1797391720';
+import { K, faceAll, bamboo } from './common.js?v=1797391720';
+import { glow } from './px.js?v=1797391720';
+import { loadFighter } from './fighter.js?v=1797391720';
+import { buildTemple } from './temple.js?v=1797391720';
+import { makeChar } from './chars.js?v=1797391720';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -595,7 +595,8 @@ async function envoyNight() {
 // foot and a copy of the village beyond it; cutscenes put the battlefield back in its own set for the film
 const PY = PLAIN, BO = new THREE.Vector3(44, PY, 1011);   // the plain's height; the battlefield's origin (he charges along +x, onto the mountain's foot)
 const villG = new THREE.Group(); villG.position.y = PY; summit.scene.add(villG);
-const VIL = buildVillagePlan(villG, { at: (x, z) => [-84 - x, 1011 - z], rot: Math.PI, ground: true, home: true });   // its gate faces the battlefield
+const TEMPLE = new THREE.Vector3(-92, PY, 962);   // where the village builds Gióng's temple: its north edge, at the end of a lane
+const VIL = buildHamlet(villG, { exit: [-56, 1006.4], centre: [-98, 1012], temple: [TEMPLE.x, TEMPLE.z], seed: 7 });   // a village grown from a seed; its main lane leaves at the ride out's start
 const GATE = new THREE.Vector3(-56, PY, 1006.4), MID = new THREE.Vector3(-10, PY, 1005);   // just outside the gate; between village and battlefield
 const WORLD = { scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
 const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; summit.setPlay(true); };
@@ -774,7 +775,6 @@ async function homecoming() {
   scripted = false; summitAct(false, null, false, true);
 }
 // after he rises: the village builds his temple (temple.js) between their gate and the battlefield, in a cartoon timelapse
-const TEMPLE = new THREE.Vector3(-38, PY, 1024);
 const temple = buildTemple(); temple.position.copy(TEMPLE); temple.visible = false; summit.scene.add(temple);
 temple.userData.rider.mesh.material.emissiveIntensity = 0;   // bronze doesn't glow
 const builders = [...Array(6)].map(() => actor(makeChar('builder'))), porters = ['villager', 'villager2', 'farmer', 'villager'].map(k => actor(makeChar(k)));
@@ -783,13 +783,13 @@ TA.push(...builders, ...porters);
 const dust = [...Array(10)].map(() => { const d = glow('#d8c8a0', 3, 1); d.visible = false; summit.scene.add(d); return { d, t: -9 }; });
 async function templeScene() {
   scripted = true; toWorld(); temple.visible = true;
-  const parts = temple.userData.parts, at = (x, z) => [TEMPLE.x + x, TEMPLE.z + z], PILE = at(-15, 12);
+  const parts = temple.userData.parts, at = (x, z) => [TEMPLE.x + x, TEMPLE.z + z], PILE = at(0, 24);   // the timber pile out on the square
   parts.forEach(o => { o.userData.s0 ??= o.scale.clone(); o.visible = false; o.userData.pop = null; });
   temple.userData.hallLamp.intensity = 0;
   Object.assign(HA.mom, { on: true, x: TEMPLE.x - 6, z: TEMPLE.z + 16, frame: 'look', face: at(0, 0) });
   HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: TEMPLE.x - 12 + i * 3, z: TEMPLE.z + 19 + (i % 2) * 1.5, frame: 'watch', face: at(0, 0) }));
   builders.forEach((b, i) => Object.assign(b, { on: true, x: TEMPLE.x - 10 + i * 4, z: TEMPLE.z + 3 + (i % 2) * 2, frame: 'hammer0', face: at(-10 + i * 4, 0) }));
-  const fetch = a => { a.to = [...(a.carry ? PILE : at(-8 + Math.random() * 16, 4 + Math.random() * 3)), 11, () => { a.carry = !a.carry; fetch(a); }]; };   // to the timber pile and back, at a run
+  const fetch = a => { a.to = [...(a.carry ? PILE : at(-2 + Math.random() * 4, 7 + Math.random() * 3)), 11, () => { a.carry = !a.carry; fetch(a); }]; };   // to the timber pile and back, at a run
   porters.forEach((a, i) => { Object.assign(a, { on: true, x: PILE[0] + i, z: PILE[1], carry: false, frame: 'idle' }); fetch(a); });
   stage.cam = [wy(TEMPLE.x + 10, TEMPLE.z + 34, 7.5), wy(TEMPLE.x, TEMPLE.z - 2, 5), 40]; stage.subj = () => wy(TEMPLE.x, TEMPLE.z, 4);
   let tb = Infinity, done = false, dolly = -1;
@@ -811,8 +811,8 @@ async function templeScene() {
     temple.userData.rider.face(camera, true);
     if (dolly >= 0) {   // through the middle arch to the statue in the hall
       const k = Math.min(1, (clock - dolly) / 6), e = k * k * (3 - 2 * k);
-      stage.cam = [wy(TEMPLE.x + 10 * (1 - e), TEMPLE.z + 34 - 34.5 * e, 7.5 - 4.9 * e), wy(TEMPLE.x, TEMPLE.z - 2 - 8.5 * e, 5 - 2.1 * e), 40 - 6 * e];   // ends in the middle arch, the whole statue in view
-      stage.subj = () => wy(TEMPLE.x, TEMPLE.z - 10.5 * e, 4 - 1.2 * e); temple.userData.hallLamp.intensity = 5 * e;
+      stage.cam = [wy(TEMPLE.x + 10 * (1 - e), TEMPLE.z + 34 - 26 * e, 7.5 - 4.6 * e), wy(TEMPLE.x, TEMPLE.z - 2 + .8 * e, 5 - 2.4 * e), 40 - 6 * e];   // through the gate, up the steps, to the open doors
+      stage.subj = () => wy(TEMPLE.x, TEMPLE.z - 1.2 * e, 4 - 1.4 * e); temple.userData.hallLamp.intensity = 5 * e;
     }
   });
   playMix(bar(6), bar(8), true); await fade(0, 900);
