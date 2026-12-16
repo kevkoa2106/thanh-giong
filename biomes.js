@@ -1,6 +1,6 @@
 // Fixed regions in world metres. Each ridge, grove and pass has a permanent location.
 import * as THREE from 'three';
-import { PX, texOf } from './px.js?v=1797400646';
+import { PX, texOf } from './px.js?v=1797401266';
 
 const fade = (d, width = 100) => THREE.MathUtils.smoothstep(d, 0, width);
 export function climate(x, z) {

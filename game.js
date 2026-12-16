@@ -1,21 +1,22 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797400646';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797400646';
-import { buildField } from './field.js?v=1797400646';
-import { buildHouse } from './house.js?v=1797400646';
-import { buildVillage } from './village.js?v=1797400646';
-import { buildBattle } from './battle.js?v=1797400646';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797400646';
-import { buildHamlet } from './hamlet.js?v=1797400646';
-import { particles } from './fx.js?v=1797400646';
-import { drawOverlay, overlayReady } from './ui.js?v=1797400646';
-import { K, faceAll, bamboo } from './common.js?v=1797400646';
-import { glow } from './px.js?v=1797400646';
-import { loadFighter } from './fighter.js?v=1797400646';
-import { buildTemple } from './temple.js?v=1797400646';
-import { makeChar, SPX } from './chars.js?v=1797400646';
+import { makePost } from './post_ts.js?v=1797401266';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797401266';
+import { drawPonds } from './ponds.js?v=1797401266';
+import { buildField } from './field.js?v=1797401266';
+import { buildHouse } from './house.js?v=1797401266';
+import { buildVillage } from './village.js?v=1797401266';
+import { buildBattle } from './battle.js?v=1797401266';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797401266';
+import { buildHamlet } from './hamlet.js?v=1797401266';
+import { particles } from './fx.js?v=1797401266';
+import { drawOverlay, overlayReady } from './ui.js?v=1797401266';
+import { K, faceAll, bamboo } from './common.js?v=1797401266';
+import { glow } from './px.js?v=1797401266';
+import { loadFighter } from './fighter.js?v=1797401266';
+import { buildTemple } from './temple.js?v=1797401266';
+import { makeChar, SPX } from './chars.js?v=1797401266';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -65,6 +66,7 @@ function frame(S, t, shot, after, distBlur = false) {
   if (after && distBlur) { post.dof.maxCoc *= DIST[dist].blur; post.dof.tiltAmt *= DIST[dist].blur; }
   const fog = S.scene.fog, d0 = fog.density;
   if (after && !cut && dist !== 'Max') fog.density = Math.max(d0, 1.9 / DIST[dist].far);
+  drawPonds(S.ponds, S.scene, camera, renderer, cut ? t : clock, S.riderPosition);
   post.composer.render(); fog.density = d0;
 }
 const filmFrame = t => {
@@ -599,7 +601,7 @@ const villG = new THREE.Group(); villG.position.y = PY; summit.scene.add(villG);
 const TEMPLE = new THREE.Vector3(-92, PY, 962);   // where the village builds Gióng's temple: its north edge, at the end of a lane
 const VIL = buildHamlet(villG, { exit: [-56, 1006.4], centre: [-98, 1012], temple: [TEMPLE.x, TEMPLE.z], seed: 7 });   // a village grown from a seed; its main lane leaves at the ride out's start
 const GATE = new THREE.Vector3(-56, PY, 1006.4), MID = new THREE.Vector3(-10, PY, 1005);   // just outside the gate; between village and battlefield
-const WORLD = { scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
+const WORLD = { ponds: VIL.ponds, scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
 const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; summit.setPlay(true); };
 const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; summit.setPlay(false); };
 const worldLight = () => { summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5; };   // the low sun leaves the plain and slopes too dark to read
@@ -1006,6 +1008,7 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
         const c = await choose(['Summon him to fight', 'Leave him be']); say(null);
         if (c === 0 && fighter) { play = null; gokuFight(p); } else busy = false;
       } : li >= 0 ? () => { if (reading == null) { reading = li; say(STONES[li], 0); } else { reading = null; say(null); } } : null;
+      WORLD.riderPosition = p;
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
         if (viewing) {   // the camera swings out past him and looks down on the battlefield and the village
           const k = Math.min(1, (clock - view) / 2.5), e = k * k * (3 - 2 * k), d = Math.hypot(MID.x, MID.z);

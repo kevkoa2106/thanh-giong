@@ -1,12 +1,13 @@
 // Set 1 — the rice field at Phù Đổng. Shot 'field' (dawn, the footprint) and 'fieldEnd' (dusk, ponds and golden bamboo)
 import * as THREE from 'three';
-import { mesh, box, ridge } from './kit.js?v=1797400646';
-import { sky } from './fx.js?v=1797400646';
-import { makeChar } from './chars.js?v=1797400646';
-import { K, bamboo, faceAll, paddyMat, earth, footprint, pond, mist, rig } from './common.js?v=1797400646';
-import { buildVillagePlan } from './villageplan.js?v=1797400646';
-import { T } from './story.js?v=1797400646';
-import { track, seg, ss, lerp } from './vendor/lib.js?v=1797400646';
+import { pond } from './ponds.js?v=1797401266';
+import { mesh, box, ridge } from './kit.js?v=1797401266';
+import { sky } from './fx.js?v=1797401266';
+import { makeChar } from './chars.js?v=1797401266';
+import { K, bamboo, faceAll, paddyMat, earth, footprint, mist, rig } from './common.js?v=1797401266';
+import { buildVillagePlan } from './villageplan.js?v=1797401266';
+import { T } from './story.js?v=1797401266';
+import { track, seg, ss, lerp } from './vendor/lib.js?v=1797401266';
 
 export function buildField() {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#d8c6a0', .0042);
@@ -71,5 +72,5 @@ export function buildField() {
     const m = new THREE.Mesh(new THREE.ConeGeometry(330, 162, 11, 1), new THREE.MeshBasicMaterial({ color: '#b4a68c', fog: false }));
     const d = 1000 / Math.hypot(1006, 30); m.position.set(1006 * d, 81 - 40, 30 * d); scene.add(m);
   }
-  return { scene, update, W, village, bams, fp, L };   // W, village (its colliders), bams, fp (the footprint), L (its lights): used by the game
+  return { scene, update, ponds, W, village, bams, fp, L };   // W, village (its colliders), bams, fp (the footprint), L (its lights): used by the game
 }
