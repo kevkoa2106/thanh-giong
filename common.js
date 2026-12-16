@@ -1,8 +1,8 @@
 // Shared set pieces for Thánh Gióng: Vietnamese village materials, huts, bamboo, trees, paddy, footprint, ponds, mist, lights
 import * as THREE from 'three';
-import { PX, ramp, hex, h2, fbm, texOf, shingles, plaster, ground, billboard, glow, mulberry } from './px.js?v=1797392241';
-import { mat, mesh, box } from './kit.js?v=1797392241';
-import { particles } from './fx.js?v=1797392241';
+import { PX, ramp, hex, h2, fbm, texOf, shingles, plaster, ground, billboard, glow, mulberry } from './px.js?v=1797400646';
+import { mat, mesh, box } from './kit.js?v=1797400646';
+import { particles } from './fx.js?v=1797400646';
 
 export const K = 1280 / 1920;   // DOF numbers in the style guide are for 1080p; scale them for 720p
 
@@ -133,9 +133,17 @@ export function footprint(skyCol) {
 }
 
 // —— a round pond (a hoofprint filled with sky) ——
-export function pond(r, seed = 1) {
+export function pond(r, seed = 1, bank = false) {
   const N = 48, P = new PX(N, N), Rim = ramp(['#141a10', '#24301a', '#3a4a26'], .3), Wt = ramp(['#4a3a5a', '#8a5a6a', '#d88a70', '#ffd0a0'], .4);
-  P.fill((x, y) => { const d = Math.hypot(x - N / 2 + .5, y - N / 2 + .5) / (N / 2) + (fbm(x * .2, y * .2, seed) - .5) * .12; if (d > 1) return null; if (d > .86) return Rim(.4, x, y); return Wt(.75 - d * .45 + (fbm(x * .1, y * .3, seed + 4) - .5) * .4, x, y); });
+  P.fill((x, y) => {
+    const u = (x + .5) / (N / 2) - 1, v = (y + .5) / (N / 2) - 1;
+    const d = bank
+      ? Math.hypot(u, v * 1.25 + u * .22) + .13 + (fbm(x * .085, y * .085, seed) - .5) * .48
+      : Math.hypot(u, v) + (fbm(x * .2, y * .2, seed) - .5) * .12;
+    if (d > 1) return null;
+    if (d > .86) return Rim(bank ? h2(x, y, seed) : .4, x, y);
+    return Wt(.75 - d * .45 + (fbm(x * .1, y * .3, seed + 4) - .5) * .4, x, y);
+  });
   const t = texOf(P.done());
   const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: .5, roughness: .2, emissive: new THREE.Color('#ffffff'), emissiveMap: t, emissiveIntensity: .55, polygonOffset: true, polygonOffsetFactor: -2 });
   const me = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), m); me.rotation.x = -Math.PI / 2; return me;

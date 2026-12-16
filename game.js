@@ -1,21 +1,21 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797392241';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797392241';
-import { buildField } from './field.js?v=1797392241';
-import { buildHouse } from './house.js?v=1797392241';
-import { buildVillage } from './village.js?v=1797392241';
-import { buildBattle } from './battle.js?v=1797392241';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797392241';
-import { buildHamlet } from './hamlet.js?v=1797392241';
-import { particles } from './fx.js?v=1797392241';
-import { drawOverlay, overlayReady } from './ui.js?v=1797392241';
-import { K, faceAll, bamboo } from './common.js?v=1797392241';
-import { glow } from './px.js?v=1797392241';
-import { loadFighter } from './fighter.js?v=1797392241';
-import { buildTemple } from './temple.js?v=1797392241';
-import { makeChar } from './chars.js?v=1797392241';
+import { makePost } from './post_ts.js?v=1797400646';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797400646';
+import { buildField } from './field.js?v=1797400646';
+import { buildHouse } from './house.js?v=1797400646';
+import { buildVillage } from './village.js?v=1797400646';
+import { buildBattle } from './battle.js?v=1797400646';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797400646';
+import { buildHamlet } from './hamlet.js?v=1797400646';
+import { particles } from './fx.js?v=1797400646';
+import { drawOverlay, overlayReady } from './ui.js?v=1797400646';
+import { K, faceAll, bamboo } from './common.js?v=1797400646';
+import { glow } from './px.js?v=1797400646';
+import { loadFighter } from './fighter.js?v=1797400646';
+import { buildTemple } from './temple.js?v=1797400646';
+import { makeChar, SPX } from './chars.js?v=1797400646';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -52,6 +52,7 @@ const DIST = { Near: { far: 35, blur: 1 }, Medium: { far: 70, blur: .65 }, Far: 
 let dist = 'Max';
 try { const s = localStorage.getItem('tg.dist'); if (s in DIST) dist = s; } catch {}
 function frame(S, t, shot, after, distBlur = false) {
+  jet.visible = false;
   post.dof.scene = S.scene; camera.far = after && !cut ? DIST[dist].far : 2000;   // every camera path below updates the projection
   V.fade.value = 1; post.bloom.strength = .55; post.bloom.radius = .75; post.bloom.threshold = .85; renderer.toneMappingExposure = 1.15;
   V.warm.value = .1; V.sat.value = 1.05; V.amt.value = .62; V.contrast.value = .2;
@@ -653,6 +654,44 @@ const CHARGE = SHOTS[5], BAM = SHOTS[6], GOAL = 25, HP = 100;   // invaders to d
 const GROVE = [...Array(26)].map((_, i) => [44 + (i % 9) * 1.6 + Math.sin(i) * .6, -10 + Math.floor(i / 9) * 1.4, 1]);   // battle.js's bamboo clump
 let foes = [], kills = 0, farX = -26, hp = HP;   // farX: the furthest he has ridden; the grass burns behind it
 const flicker = () => .8 + .2 * Math.sin(clock * 37) * Math.sin(clock * 23);
+// Use the same footprint for damage and ground sparks. Record contacts before knockback.
+const FIRE = { start: 2, end: 13, half: 3.5, duration: .8 };
+const contacts = [], muzzle = new THREE.Vector3();
+const jet = particles(240, (i, age, o) => {
+  const u = (age * 2.8 + i * .618034) % 1, side = Math.sin(i * 57.3);
+  const fade = Math.min(1, (FIRE.duration - age) * 6);
+  if (i < 120) {
+    const t = Math.min(1, u * 1.65);
+    o.x = muzzle.x * (1 - t) + (FIRE.start + u * (FIRE.end - FIRE.start)) * t;
+    o.z = muzzle.z * (1 - t) + side * FIRE.half * u;
+    o.y = muzzle.y * (1 - u) + u * (.45 + Math.cos(i * 11) * .4);
+    o.s = .26 + .48 * u; o.a = .88 * fade;
+  } else if (i < 176) {
+    o.x = i < 152 ? FIRE.start + (i - 120) / 32 * (FIRE.end - FIRE.start) : FIRE.end;
+    o.z = i < 152 ? (i % 2 ? 1 : -1) * FIRE.half : (i - 152) / 23 * 2 * FIRE.half - FIRE.half;
+    o.y = .15 + .75 * u; o.s = .5; o.a = (1 - u * .55) * fade;
+  } else {
+    if (!contacts.length) { o.a = 0; return; }
+    const hit = contacts[(i - 176) % contacts.length];
+    o.x = hit.x + u * side; o.z = hit.z + u * Math.cos(i * 57.3);
+    o.y = .35 + 5.5 * u; o.s = .58 - .26 * u; o.a = (1 - u * .7) * fade;
+  }
+  o.r = 1.45; o.g = .075 + .46 * (1 - u); o.b = .012;
+});
+jet.name = 'Horse breath'; jet.visible = false; battle.G.add(jet);
+function showBreath(act, dir) {
+  const on = act?.kind === 'fire', k = on ? flicker() : 0;
+  battle.breath.intensity = 45 * k; battle.bHalo.material.opacity = .38 * k;
+  if (!on) return;
+  const { root, mesh } = battle.rider;
+  jet.visible = true; jet.position.copy(root.position); jet.rotation.y = -Math.atan2(dir.z, dir.x);
+  // The horse always faces the camera, while the breath travels along the ride direction.
+  muzzle.set(26 * mesh.scale.x, 37, 0).multiplyScalar(SPX * battle.S).applyQuaternion(root.quaternion);
+  battle.bHalo.position.copy(root.position).add(muzzle);
+  battle.breath.position.copy(battle.bHalo.position).addScaledVector(dir, 2);
+  muzzle.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -jet.rotation.y);
+  jet.userData.update(Math.max(0, FIRE.duration + clock - act.t));
+}
 function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamboo; from: where he rode in (battlefield coordinates)
   toWorld();
   if (!phase || !foes.length) { foes = freshFoes(); kills = phase ? GOAL : 0; farX = -26; }
@@ -668,7 +707,9 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
   const rel = f => { const rx = f.x - p.x, rz = f.z - p.z; return [Math.hypot(rx, rz), rx * dir.x + rz * dir.z, Math.abs(rx * dir.z - rz * dir.x), rx, rz]; };
   const strike = (hit, max, dmg) => {   // the blow lands on the nearest `max` invaders it reaches
     foes.filter(f => f.alive && !f.fled && hit(...rel(f))).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, max).forEach(f => {
-      const [d, , , rx, rz] = rel(f); f.hp -= dmg; f.stun = clock + .8;
+      const [d, along, , rx, rz] = rel(f);
+      if (act.kind === 'fire') contacts.push({ x: along, z: rz * dir.x - rx * dir.z });
+      f.hp -= dmg; f.stun = clock + .8;
       const push = f.hp > 0 ? 2.5 : 2 + f.r * 3; f.x += rx / (d || 1) * push; f.z += rz / (d || 1) * push;
       if (f.hp <= 0) { f.alive = false; kills++; }
     });
@@ -676,8 +717,8 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
   };
   attack = kind => {
     if (act || clock < (kind === 'fire' ? fireReady : ready)) return;
-    act = { kind, t: clock + (kind === 'fire' ? .8 : .35) };
-    if (kind === 'fire') { fireReady = clock + 4; strike((d, along, lat) => along > 2 && along < 13 && lat < 3.5, 8, 2); }
+    act = { kind, t: clock + (kind === 'fire' ? FIRE.duration : .35) };
+    if (kind === 'fire') { fireReady = clock + 4; contacts.length = 0; strike((d, along, lat) => along > FIRE.start && along < FIRE.end && lat < FIRE.half, 8, 2); }
     else { ready = clock + .6; strike(d => d < reach, phase ? 4 : 3, 2); }   // a sweep all the way round him
   };
   play = dt => {
@@ -706,13 +747,10 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
       chase(pw, 18, 4.5, PY, [], dt); worldLight();
       const R = battle.rider, gal = Math.floor(clock * 9) % 4;
       R.root.position.copy(p); R.root.scale.setScalar(battle.S);
-      R.frame(act ? (act.kind === 'fire' ? 'fire' : phase ? 'swing' : 'standUp') : moving ? (phase ? 'gb' : 'gs') + gal : phase ? 'gb0' : 'stand');
+      R.frame(act ? (phase && act.kind !== 'fire' ? 'swing' : 'standUp') : moving ? (phase ? 'gb' : 'run') + gal : phase ? 'gb0' : 'stand');
       R.face(camera, o.flip);
       drawFoes();
-      const fireK = act?.kind === 'fire' ? flicker() : !phase && moving && gal % 2 === 0 ? .4 : .05;
-      const mouth = p.clone().addScaledVector(dir, 32 / 30 * battle.S).setY(36 / 30 * battle.S);
-      battle.breath.position.copy(mouth).addScaledVector(dir, 2); battle.breath.intensity = 90 * fireK;
-      battle.bHalo.position.copy(mouth).addScaledVector(dir, 1.6); battle.bHalo.material.opacity = fireK;
+      showBreath(act, dir);
       const near = foes.filter(f => f.alive).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
       if (near && Math.hypot(near.x - p.x, near.z - p.z) > 20) drawGuide(summit.scene, pw, { x: near.x + BO.x, z: near.z + BO.z }, PY, 2.2, clock, 3.2); else guide.visible = false;
       const subj = new THREE.Vector3(pw.x, PY + 3.5, pw.z); post.dof.focus = camera.position.distanceTo(subj);
@@ -849,7 +887,7 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
   score(); line('GOKU', 'Hey! You look strong. Let’s see what you’ve got!', 2.6);
   attack = kind => {
     if (act || over || clock < (kind === 'fire' ? fireReady : ready)) return;
-    act = { kind, t: clock + (kind === 'fire' ? .8 : .35) };
+    act = { kind, t: clock + (kind === 'fire' ? FIRE.duration : .35) };
     const d = Math.hypot(G.x - P.x, G.z - P.z);
     if (kind === 'fire') { fireReady = clock + 4; if (d < 15) { ghp -= 7; hit = clock; fighter.act('hit', .35); } }
     else { ready = clock + .55; if (d < 9) { ghp -= 4; hit = clock; fighter.act('hit', .25); G.x += (G.x - P.x) / d * 4; G.z += (G.z - P.z) / d * 4; } }
@@ -976,7 +1014,7 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
         } else { summit.scene.fog.density = .0012; chase(p, 17, 4, p.y, [], dt, hGround); }
         worldLight();
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
-        R.frame(moving ? (out ? 'gs' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
+        R.frame(moving ? (out ? 'run' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
         battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
         drawFoes();
         if (!close && !viewing) drawGuide(summit.scene, p, to, hGround, 1.6, clock, 4.5); else guide.visible = false;

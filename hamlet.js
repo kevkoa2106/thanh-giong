@@ -3,9 +3,10 @@
 // runs to the temple's square (with its pond, as a đình has); the main lane leaves the village where the game's ride
 // out begins. Everything is placed in world x/z on the plain; the group passed in sets the height.
 import * as THREE from 'three';
-import { mesh } from './kit.js?v=1797392241';
-import { hut, tree, bamboo, earth, paddyMat, pond, thatch } from './common.js?v=1797392241';
-import { mulberry } from './vendor/lib.js?v=1797392241';
+import { mesh } from './kit.js?v=1797400646';
+import { hut, tree, bamboo, earth, paddyMat, pond, thatch } from './common.js?v=1797400646';
+import { fbm } from './px.js?v=1797400646';
+import { mulberry } from './vendor/lib.js?v=1797400646';
 
 export function buildHamlet(G, o) {   // o: { exit: [x, z] where the main lane leaves, centre: [x, z], temple: [x, z], seed }
   const R = mulberry(o.seed ?? 7), r = (a, b) => a + (b - a) * R(), circles = [], huts = [];
@@ -20,15 +21,25 @@ export function buildHamlet(G, o) {   // o: { exit: [x, z] where the main lane l
   const dirt = earth('dirt');
   for (const c of lanes) {   // a ribbon of packed earth along each lane
     const n = 120, pos = [], idx = [];
-    for (let i = 0; i <= n; i++) { const u = i / n, p = c.getPointAt(u), t = c.getTangentAt(u), w = 1.4 + .3 * Math.sin(u * 17); pos.push(p.x - t.z * w, .03, p.z + t.x * w, p.x + t.z * w, .03, p.z - t.x * w); if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); }
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, p = c.getPointAt(u), t = c.getTangentAt(u);
+      for (const side of [1, -1]) {
+        const w = side * (.92 + fbm(p.x * .44, p.z * .44, 5 + side));
+        pos.push(p.x - t.z * w, .03, p.z + t.x * w);
+      }
+      const k = i * 2;
+      if (i < n) idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); G.add(mesh(g, dirt, { cast: false }));
   }
   // the temple's square: open earth in front of its gate, a banyan for shade, its pond
-  const sq = mesh(new THREE.CircleGeometry(13, 24).rotateX(-Math.PI / 2), dirt, { cast: false }); sq.position.set(tx, .025, tz + 26); G.add(sq);
+  const yard = new THREE.Shape([[-12, 13], [11, 13], [12, 7], [6, 3], [4, -4], [6, -9], [-2, -11], [-11, -8], [-14, 1]]
+    .map(([x, y]) => new THREE.Vector2(x, y)));
+  const sq = mesh(new THREE.ShapeGeometry(yard).rotateX(-Math.PI / 2), dirt, { cast: false }); sq.position.set(tx, .025, tz + 26); G.add(sq);
   const keepOut = (x, z, m = 0) => Math.abs(x - tx) < 16 + m && z > tz - 14 - m && z < tz + 40 + m   // the temple, its square, the camera's view of it
     || Math.hypot(x - ex, z - ez) < 12 + m || x > ex - 6;                                                // the exit, where the homecoming happens, and the battlefield side
   G.add(tree('banyan', tx - 10, tz + 30, 1.3, 4)); circles.push([tx - 10, tz + 30, 1.8]);
-  const pd = pond(6, 3); pd.position.set(tx + 10, .04, tz + 30); G.add(pd);
+  const pd = pond(6, 3, true); pd.position.set(tx + 10, .04, tz + 30); G.add(pd);
   // houses along the lanes, facing them, each with something growing behind
   for (const c of lanes) for (const row of [7.2, 16.5]) {   // a row along the lane, and a second row behind it
     const len = c.getLength();
@@ -47,21 +58,32 @@ export function buildHamlet(G, o) {   // o: { exit: [x, z] where the main lane l
     }
   }
   G.add(tree('banyan', main[3].x + 3, main[3].z - 4, 1.4, 2)); circles.push([main[3].x + 3, main[3].z - 4, 1.8]);   // the village banyan at the crossroads
-  const p2 = pond(7, 5); p2.position.set(cx - 22, .04, cz - 14); G.add(p2);
+  const p2 = pond(7, 5, true); p2.position.set(cx - 22, .04, cz - 14); G.add(p2);
   // trees scattered along the lanes and round the edges
   for (let i = 0; i < 160; i++) {
     const a = R() * Math.PI * 2, d = r(10, 52), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d * .8;
     if (keepOut(x, z, 2) || laneD(x, z) < 3 || huts.some(h => Math.hypot(h[0] - x, h[1] - z) < 4.5)) continue;
     const k = R() < .15 ? 'banyan' : R() < .55 ? 'areca' : 'banana'; G.add(tree(k, x, z, r(.85, 1.25), i)); circles.push([x, z, k === 'banyan' ? 1.6 : .35]);
   }
-  // rice paddies round the village: fields of different sizes and angles, earth dikes between them
-  const pm = paddyMat(), dike = earth('grass');
-  for (let i = 0; i < 40; i++) {
-    const a = R() * Math.PI * 2, d = r(55, 95), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d * .75, w = r(10, 18), l = r(14, 24), ry = r(-.25, .25);
-    if (keepOut(x, z, 10) || laneD(x, z) < Math.max(w, l) / 2 + 2) continue;
-    const f = new THREE.Group(); f.add(mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).translate(0, .03, 0), pm, { cast: false }));
-    for (const [bw, bl, bx, bz] of [[w + .6, .6, 0, l / 2], [w + .6, .6, 0, -l / 2], [.6, l, w / 2, 0], [.6, l, -w / 2, 0]]) f.add(mesh(new THREE.BoxGeometry(bw, .3, bl).translate(bx, .15, bz), dike, { cast: false }));
-    f.position.set(x, 0, z); f.rotation.y = ry; G.add(f);
+  // Strips share dikes and drain into a narrow channel on the village side.
+  const pm = paddyMat(), dike = earth('grass'), water = new THREE.MeshStandardMaterial({ color: '#54716a', roughness: .45 });
+  for (const [x, z, angle, rows] of [[cx - 67, cz - 48, -.08, 5], [cx - 47, cz + 67, 1.53, 4], [cx - 4, cz - 71, -1.53, 3]]) {
+    const fields = new THREE.Group();
+    fields.position.set(x, 0, z); fields.rotation.y = angle; G.add(fields);
+    const bank = (w, l, bx, bz) => fields.add(mesh(new THREE.BoxGeometry(w, .26, l).translate(bx, .13, bz), dike, { cast: false }));
+    const length = rows * 16;
+    fields.add(mesh(new THREE.PlaneGeometry(2, length).rotateX(-Math.PI / 2).translate(1, .035, length / 2), water, { cast: false }));
+    bank(.6, length, 0, length / 2); bank(.6, length, 2, length / 2);
+    let previous = 0;
+    for (let j = 0; j < rows; j++) {
+      const w = r(25, 38), split = r(11, 15), mid = j * 16 + 8;
+      fields.add(mesh(new THREE.PlaneGeometry(w, 16).rotateX(-Math.PI / 2).translate(-w / 2, .03, mid), pm, { cast: false }));
+      bank(.6, 16, -w, mid); bank(.5, 16, -split, mid);
+      const shared = Math.max(previous, w); previous = w;
+      bank(shared, .6, -shared / 2, mid - 8);
+      if (j === rows - 1) bank(w, .6, -w / 2, mid + 8);
+      for (let k = 0; k < 4; k++) fields.add(bamboo(2 + r(.5, 2), mid + r(-2, 2), r(.55, .95), false, k));
+    }
   }
   return { circles, boxes: [], huts };
 }

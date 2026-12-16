@@ -1,13 +1,14 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797392241';
-import { bannerTex } from './battle.js?v=1797392241';
-import { mesh, ridge } from './kit.js?v=1797392241';
-import { sky, stars, particles } from './fx.js?v=1797392241';
-import { makeChar } from './chars.js?v=1797392241';
-import { K, tree, faceAll, rig } from './common.js?v=1797392241';
-import { T, SHOTS } from './story.js?v=1797392241';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797392241';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797400646';
+import { climate, outerHeight, plantRegions } from './biomes.js?v=1797400646';
+import { bannerTex } from './battle.js?v=1797400646';
+import { mesh, ridge } from './kit.js?v=1797400646';
+import { sky, stars, particles } from './fx.js?v=1797400646';
+import { makeChar } from './chars.js?v=1797400646';
+import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797400646';
+import { T, SHOTS } from './story.js?v=1797400646';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797400646';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -17,30 +18,78 @@ function cloudTex() {
 
 // Sóc Sơn: the summit is a flat top of radius 7 at y = 0; slopes fall about 160 units to a plain at radius MT.R0.
 // Three bands of cliff ring the mountain, each with one gentle break (gap: its angle), so the way up zig-zags.
-export const MT = { H: 120, R0: 330, Rmax: 470, bands: [[.74, 14, 1.6], [.48, 14, .5], [.22, 14, 1.5]] };   // bands: [where (0 top → 1 foot), drop, gap angle]
+export const MT = { H: 120, R0: 330, bands: [[.74, 14, 1.6], [.48, 14, .5], [.22, 14, 1.5]] };   // bands: [where (0 top → 1 foot), drop, gap angle]
 // the guide's way up (the game): below each break in the cliffs, then through it, outer band first; START is where the climb begins
 export const WAY = MT.bands.flatMap(([bu, , a]) => { const rc = 7 + bu * (MT.R0 - 7); return [18, -10].map(d => ({ rc, x: Math.cos(a) * (rc + d), z: Math.sin(a) * (rc + d) })); });
 export const START = [Math.cos(1.2) * 345, Math.sin(1.2) * 345];
 const ROUTE = [{ x: START[0], z: START[1] }, ...WAY, { x: -3.4, z: -2.2 }];
-const nearRoute = (x, z, w) => ROUTE.slice(1).some((b, i) => {   // within w of the route's straight legs: kept clear of trees and rocks
-  const a = ROUTE[i], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < w;
-});
+function routeDistance(x, z) {
+  let best = Infinity;
+  for (let i = 1; i < ROUTE.length; i++) {
+    const a = ROUTE[i - 1], b = ROUTE[i], dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2);
+  }
+  return Math.sqrt(best);
+}
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const PLAIN = -MT.H - MT.bands.reduce((s, b) => s + b[1], 0);   // the plain's height, from the foot outward
 // the ground as drawn and ridden: hAt in ledges STEP high, each rising in a short steep riser (pixel-art terrain is stepped, not smooth);
 // STEP divides the plain's depth, so the plain and the summit are both ledges. The horse's steepness test still reads the smooth hAt
 const STEP = -PLAIN / 60;
-export const hGround = (x, z) => { const v = hAt(x, z) / STEP, f = Math.floor(v); return (f + sstep(.55, 1, v - f)) * STEP; };
+// Keep the guide corridor and the northern arena level with the original ride.
 export function hAt(x, z) {
-  const r = Math.hypot(x, z); if (r <= 7) return 0;
-  const th = Math.atan2(z, x), u = Math.min(1, (r - 7) / (MT.R0 - 7));
+  const radius = Math.hypot(x, z);
+  if (radius <= 7) return 0;
+  if (radius >= 356) return hGround(x, z);
+  const th = Math.atan2(z, x), free = sstep(14, 85, routeDistance(x, z)) * (1 - sstep(276, 356, radius));
+  const spine = .13 * Math.cos(2 * th + .9) + .085 * Math.sin(3 * th - .7) + .045 * Math.cos(7 * th + .3);
+  const warp = spine * Math.min(radius, 205) + 55 * (fbm(x / 100, z / 80, 19, 3) - .5);
+  const r = Math.max(7, radius + free * (warp * sstep(8, 80, radius) - 4 * (1 - sstep(8, 25, radius))));
+  const u = Math.min(1, (r - 7) / (MT.R0 - 7));
   let h = -MT.H * Math.pow(u, .85) + (Math.sin(x * .07) + Math.sin(z * .083 + 1.3) + Math.sin((x + z) * .05 + 2)) * 1.5 * Math.min(1, u * 4) * (1 - sstep(MT.R0 - 60, MT.R0, r));   // flat at the foot: the game's battlefield and village stand there
   for (const [bu, drop, gap] of MT.bands) {
     const rc = 7 + bu * (MT.R0 - 7), d = Math.abs(Math.atan2(Math.sin(th - gap), Math.cos(th - gap))), w = 3 + 31 * sstep(.32, .16, d);
-    h -= drop * sstep(rc - w / 2, rc + w / 2, r);
+    const fracture = (fbm(x / 48, z / 38, drop + Math.floor(rc), 3) - .5) * free;
+    const edge = rc + 28 * fracture;
+    const fall = sstep(edge - w / 2, edge + w / 2, r);
+    h -= drop * fall * (1 + fracture * (1 - sstep(edge, edge + 45, r)));
   }
-  return h;
+  // Low, offset knolls break the outline at the foot.
+  const knoll = (cx, cz, w, d) => 1 - sstep(.08, 1, Math.abs((x - cx) / w) + Math.abs((z - cz) / d));
+  return h + free * (32 * knoll(-247, 100, 78, 118) + 26 * knoll(175, -194, 95, 82) + 19 * knoll(210, 154, 58, 91));
+}
+
+// Sample once. Riders, camera and props use the very same triangles as the visible ledges.
+// Dense cells for the climb, broad cells for the outer provinces.
+const HALF = 256, SIDE = HALF * 2 + 1;
+const axis = i => Math.sign(i) * (Math.abs(i) === HALF ? 3000 : Math.abs(i) <= 180 ? Math.abs(i) * 2 : 360 + (Math.abs(i) - 180) * 16);
+function indexAt(x) {
+  const d = Math.abs(x);
+  const cell = d <= 360 ? d / 2 : d <= 1560 ? 180 + (d - 360) / 16 : 255 + (d - 1560) / 1440;
+  return HALF + Math.sign(x) * cell;
+}
+const zones = new Float32Array(SIDE * SIDE * 4);
+const heights = new Float32Array(SIDE * SIDE);
+for (let i = 0; i < heights.length; i++) {
+  const x = axis(i % SIDE - HALF), z = axis(Math.floor(i / SIDE) - HALF);
+  if (Math.hypot(x, z) >= 356) {
+    zones.set(climate(x, z), i * 4);
+    heights[i] = PLAIN + outerHeight(x, z);
+    continue;
+  }
+  const v = hAt(x, z) / STEP, f = Math.floor(v);
+  // Soften the risers in patches, leaving exposed shelves between grassy inclines.
+  const ledge = .1 + .65 * sstep(.28, .7, fbm(x / 43, z / 39, 83, 3));
+  heights[i] = (f + sstep(ledge, 1, v - f)) * STEP;
+}
+export function hGround(x, z) {
+  const u = indexAt(x), v = indexAt(z), i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= SIDE - 1 || j >= SIDE - 1) return PLAIN;
+  const k = j * SIDE + i, a = u - i, b = v - j;
+  return a + b <= 1
+    ? heights[k] * (1 - a - b) + heights[k + 1] * a + heights[k + SIDE] * b
+    : heights[k + SIDE + 1] * (a + b - 1) + heights[k + SIDE] * (1 - a) + heights[k + 1] * (1 - b);
 }
 
 // the mountain's ground: grass on the slopes blending into layered rock on the steep, from two 16 m seamless textures
@@ -68,11 +117,24 @@ function terrainMat() {
   // steps, and flat-shaded faces so the light falls in facets rather than a smooth gradient
   m.onBeforeCompile = sh => {
     sh.uniforms.rockMap = { value: rT };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying vec3 vWP;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec4 region; attribute vec4 zone;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nregion = zone; vWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying vec3 vWP; varying vec4 region;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= floor(vColor * 6. + .5) / 6.;')
-      .replace('#include <map_fragment>', 'float up = normalize(cross(dFdx(vWP), dFdy(vWP))).y;\n  diffuseColor *= abs(up) > .88 ? texture2D(map, vMapUv) : texture2D(rockMap, vMapUv);');
+      .replace('#include <map_fragment>', `
+        float up = abs(normalize(cross(dFdx(vWP), dFdy(vWP))).y);
+        vec3 grass = texture2D(map, vMapUv).rgb;
+        vec3 rock = texture2D(rockMap, vMapUv).rgb;
+        float grain = .7 + min(1., grass.g * 2.2);
+        vec3 soil = up > .78 ? grass : rock * (up > .64 ? vec3(.82,.97,.65) : vec3(1.));
+        soil = mix(soil, (up > .68 ? vec3(.57,.78,1.) : vec3(.19,.28,.43)) * grain, region.x);
+        float stripe = step(.5, fract(vWP.y * .19));
+        soil = mix(soil, (up > .84 ? vec3(.75,.44,.16) : vec3(.44,.15,.048)*(1.+stripe*.4)) * grain, region.y);
+        soil = mix(soil, grass * vec3(.54,1.1,1.85), region.z);
+        vec2 bank = floor(vWP.xz * 2.) * .5;
+        float pool = sin(bank.x*.043 + sin(bank.y*.04)) + cos(bank.y*.081 + bank.x*.02) + .4*(grain-1.);
+        soil = mix(soil, pool > .51 ? vec3(.054,.20,.26)*grain : grass*vec3(.7,1.4,1.), region.w);
+        diffuseColor.rgb *= soil;`);
   };
   return m;
 }
@@ -83,36 +145,30 @@ export function buildSummit() {
   const ST = stars(700, 9); scene.add(ST);
   const L = rig(scene, { keyCol: '#ffa070', keyI: 2.0, keyPos: [-40, 10, 20], hemiTop: '#8a7ab8', hemiBot: '#3a2430', hemiI: 1.1, shadowBox: 25, fillCol: '#ffd8c0', fillI: 2.2 });
   // the mountain (hAt): grass on the gentle slopes, rock where it is steep; pines scattered on the grass
-  const pos = [], idx = [], KR = 260, NS = 720, R = MT.Rmax;   // KR: rings (not K, the DOF scale)
-  const ringR = k => R * Math.pow(k / KR, 1.4);
-  for (let k = 0; k <= KR; k++) for (let j = 0; j < NS; j++) { const r = ringR(k), a = j / NS * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a); pos.push(x, hGround(x, z), z); }
-  const at = (k, j) => k * NS + j % NS;
-  for (let k = 0; k < KR; k++) for (let j = 0; j < NS; j++) idx.push(at(k, j), at(k, j + 1), at(k + 1, j), at(k, j + 1), at(k + 1, j + 1), at(k + 1, j));   // counter-clockwise seen from above, so the ground faces up
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const g = new THREE.PlaneGeometry(1, 1, SIDE - 1, SIDE - 1);
+  const grid = g.attributes.position;
+  for (let i = 0; i < grid.count; i++) grid.setXYZ(i, axis(i % SIDE - HALF), heights[i], axis(Math.floor(i / SIDE) - HALF));
+  g.setAttribute('zone', new THREE.BufferAttribute(zones, 4));
   const me = mesh(g, terrainMat(), { cast: false }), p = me.geometry.attributes.position, c = new Float32Array(p.count * 3);
   const col = new THREE.Color(), dry = new THREE.Color('#d8c080');
   for (let v = 0; v < p.count; v++) {   // broad lighter, darker and drier patches (faces are flat-shaded: no normals needed)
     const x = p.getX(v), y = p.getY(v), z = p.getZ(v);
-    const patch = fbm(x * .018 + 40, z * .018, 7, 3), high = Math.min(1, Math.max(0, 1 + y / 90));
+    const patch = fbm(x * .012 + 40, z * .012, 7, 3), high = Math.min(1, Math.max(0, 1 + y / 90));
     col.setScalar(.7 + patch * .6).lerp(dry, Math.max(0, patch - .5) * .9 + high * .2);
     c.set([col.r, col.g, col.b], v * 3);
   }
   me.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
   scene.add(me);
-  { // the plain runs on to the horizon, so the far hills stand on ground
-    const ring = new THREE.RingGeometry(R - 8, 3000, 96, 1).rotateX(-Math.PI / 2).toNonIndexed(), cnt = ring.attributes.position.count;
-    ring.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cnt * 3).fill(.85), 3));
-    const plain = mesh(ring, me.material, { cast: false }); plain.position.y = hAt(R, 0) - .05; scene.add(plain);
-  }
   // groves of pine (banyans on the lower slopes) and boulders strewn over the slopes and below the cliffs: only where it
   // is gentle, never on the summit; `solids` are their trunks and rocks for the game to ride round
   const solids = [], groves = [], landmarks = [], clutter = [], Rn = mulberry(4), gentle = (x, z) => { const y = hAt(x, z); return Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) < .9; };
+  plantRegions(scene, hGround, solids);
   for (let gi = 0; gi < 90; gi++) {
     const r0 = 20 + Rn() * (MT.R0 - 10), a0 = gi % 5 < 3 ? .1 + Rn() * 2 : Rn() * Math.PI * 2,   // most where the way up goes (angles .1-2.1)
       n = 4 + Math.floor(Rn() * 7), low = r0 > 230;
     for (let k = 0; k < n; k++) {
       const r = r0 + (Rn() - .5) * 16, a = a0 + (Rn() - .5) * 16 / r0, x = r * Math.cos(a), z = r * Math.sin(a);
-      if (r < 14 || r > MT.R0 - 5 || !gentle(x, z) || nearRoute(x, z, 10)) continue;
+      if (r < 14 || r > MT.R0 - 5 || !gentle(x, z) || routeDistance(x, z) < 10) continue;
       const kind = low && Rn() < .35 ? 'banyan' : 'pine', t = tree(kind, x, z, (kind === 'pine' ? 1.1 : .9) + Rn() * .6, solids.length % 6);   // six shared looks, not a texture per tree
       t.position.y = hGround(x, z); scene.add(t); clutter.push(t); solids.push([x, z, kind === 'pine' ? .8 : 1.4]); if (groves.at(-1)?.[2] !== gi) groves.push([x, z, gi]);
     }
@@ -122,15 +178,55 @@ export function buildSummit() {
   const rockM = new THREE.MeshStandardMaterial({ color: '#8a7a68', roughness: 1, flatShading: true });
   const rocks = new THREE.InstancedMesh(rockG, rockM, 160), q = new THREE.Object3D();
   let ri = 0;
-  while (ri < 160) {
+  for (let attempt = 0; attempt < 800 && ri < 160; attempt++) {
     const band = MT.bands[ri % 3], below = Rn() < .5, r = below ? 7 + band[0] * (MT.R0 - 7) + 4 + Rn() * 10 : 14 + Rn() * (MT.R0 - 14);   // half of them in the scree under a cliff
     const a = Rn() * Math.PI * 2, x = r * Math.cos(a), z = r * Math.sin(a);
-    if (!gentle(x, z) || nearRoute(x, z, 8)) continue;
-    const sc = .6 + Rn() * Rn() * 2.6;
-    q.position.set(x, hGround(x, z) + sc * .25, z); q.rotation.set(Rn() * .4, Rn() * 6.3, Rn() * .4); q.scale.setScalar(sc); q.updateMatrix();
-    rocks.setMatrixAt(ri++, q.matrix); if (sc > 1) solids.push([x, z, sc * .9]);
+    for (let j = 0; j < 4 && ri < 160; j++) {
+      const bx = x + (Rn() - .5) * 9, bz = z + (Rn() - .5) * 7;
+      if (!gentle(bx, bz) || routeDistance(bx, bz) < 8 || Math.hypot(bx, bz) < 14) continue;
+      const sc = j ? .35 + Rn() * .8 : 1.5 + Rn() * 2;
+      q.position.set(bx, hGround(bx, bz) + sc * .18, bz); q.rotation.set(Rn() * .4, a + Rn() * .4, Rn() * .4); q.scale.set(sc * 1.25, sc, sc * .8); q.updateMatrix();
+      rocks.setMatrixAt(ri++, q.matrix); if (sc > 1) solids.push([bx, bz, sc]);
+    }
   }
+  rocks.count = ri;
   rocks.castShadow = rocks.receiveShadow = true; scene.add(rocks); clutter.push(rocks);
+  // A shallow ford crosses the ride between the village and the mountain.
+  const banks = [], faces = [], brook = new THREE.Group(), rng = mulberry(44);
+  brook.position.y = PLAIN; scene.add(brook); clutter.push(brook);
+  for (let i = 0; i <= 160; i++) {
+    const x = (i - 80) * 4.8, z = 665 + 84 * (fbm(i * .055, 2, 34, 3) - .5);
+    const w = (2 + fbm(i * .13, 1, 8) * 6) * sstep(0, 15, Math.min(i, 160 - i));
+    banks.push(x, .06, z - w, x, .06, z + w);
+    const k = i * 2;
+    if (i) faces.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    if (rng() > .22 || Math.abs(x + 34) < 26) continue;
+    const side = rng() < .5 ? 1 : -1;
+    for (let j = 0; j < 5; j++) {
+      const bx = x + rng() * 9, bz = z + side * (w + 3 + rng() * 7);
+      if (hGround(bx, bz) > PLAIN + .1) continue;
+      brook.add(j ? bamboo(bx, bz, .7 + rng() * .7, false, j) : tree('banyan', bx, bz, 1.6, i % 5));
+      solids.push([bx, bz, j ? .4 : 1.8]);
+    }
+  }
+  // Stagger the groves on both sides of the approach, keeping the guided line open.
+  for (let i = 0; i < 30; i++) {
+    const z = 385 + rng() * 465, x = 10 - .066 * z + (i % 2 ? -1 : 1) * (38 + rng() ** 2 * 328);
+    if (Math.abs(z - 665) < 60) continue;
+    for (let j = 0; j < 6; j++) {
+      const bx = x + rng() * 24 - 12, bz = z + rng() * 15 - 7;
+      if (hGround(bx, bz) > PLAIN + .1) continue;
+      brook.add(tree(j % 3 ? 'pine' : 'banyan', bx, bz, 1.1 + rng() * 1.6, j));
+      solids.push([bx, bz, 1.3]);
+    }
+  }
+  const stream = new THREE.BufferGeometry();
+  stream.setAttribute('position', new THREE.Float32BufferAttribute(banks, 3)); stream.setIndex(faces);
+  const ripples = new PX(128, 128), water = ramp(['#334747','#466362','#5a7871','#96a694','#eed6ae']);
+  ripples.fill((x,y) => water(.12 + fbm(x*.045, y*.28, 42, 3)*.58 + (h2(x>>2,y,2)>.985 ? .3 : 0), x, y));
+  const ford = new THREE.MeshStandardMaterial({ map: texOf(ripples.done(), { mip:true, repeat:[1,1] }), roughness:.38 });
+  ford.userData.tile = 12;
+  brook.add(mesh(stream, ford, { cast: false }));
   // a cloud layer: the film's is whole, just under the peak; in play it lies half-way down with a hole over the plain (seaRing)
   const seaMat = new THREE.MeshBasicMaterial({ map: cloudTex(), transparent: true, alphaTest: .4, fog: true });
   const [sea, seaRing] = [new THREE.PlaneGeometry(12000, 12000), new THREE.RingGeometry(1500, 6000, 96, 4)].map(g => { const m = new THREE.Mesh(g, seaMat); m.rotation.x = -Math.PI / 2; m.position.y = -70; scene.add(m); return m; });
@@ -141,6 +237,11 @@ export function buildSummit() {
     sea.visible = !on; seaRing.visible = on; clutter.forEach(o => o.visible = on); scene.fog.density = on ? .0012 : .006;
     r1.position.set(0, on ? PLAIN - 1 : -20, on ? -1800 : -260); r2.position.set(0, on ? PLAIN - 1 : -20, on ? 1800 : 240);
   };
+  for (let i = 0; i < 4; i++) {
+    const hills = ridge(3100, 116 + i * 9, '#685266', 21 + i, { f: .015, ppm: .35 });
+    hills.rotation.y = i * Math.PI / 2; hills.translateZ(-1550); hills.position.y = PLAIN - 2;
+    scene.add(hills); clutter.push(hills);
+  }
   // far hills, wide enough to fill the view from the summit
   r1 = ridge(4000, 50, '#5a3a62', 8, { f: .04, ppm: .6 }); scene.add(r1);
   r2 = ridge(4000, 40, '#4a3058', 12, { f: .05, ppm: .6 }); r2.rotation.y = Math.PI; scene.add(r2); setPlay(false);

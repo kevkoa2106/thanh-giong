@@ -1,6 +1,6 @@
 // Pixel characters for Thánh Gióng: drawn pixel by pixel (3/4 side view facing right), one frame per pose → atlas → lit billboard
 import * as THREE from 'three';
-import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797392241';
+import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797400646';
 
 export const SPX = 1 / 30;   // character pixel → metres
 const R = (cols) => ramp(cols, .22);
@@ -319,6 +319,7 @@ const KINDS = {
   rider: { FW: 80, FH: 70, custom: horse,
     frames: {
       stand: { w: 'staff' }, standUp: { w: 'staffUp' },
+      ...Object.fromEntries([0, 1, 2, 3].map(g => ['run' + g, { g, w: 'staff' }])),
       ...Object.fromEntries([0, 1, 2, 3].map(g => ['gs' + g, { g, w: 'staff', fire: g % 2 === 0 }])),
       ...Object.fromEntries([0, 1, 2, 3].map(g => ['gb' + g, { g, w: 'bamboo' }])),
       fire: { w: 'staffUp', fire: 1 }, rear: { rear: 1, w: 'stub' }, rearB: { rear: 1, w: 'bambooUp' }, swing: { g: 0, w: 'bambooUp' },
