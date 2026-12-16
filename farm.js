@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { PX, texOf, h2, billboard, blob } from './px.js?v=1797463958';
-import { earth, thatch } from './common.js?v=1797463958';
-import { mesh } from './kit.js?v=1797463958';
+import { PX, texOf, h2, billboard, blob } from './px.js?v=1797464116';
+import { earth, thatch } from './common.js?v=1797464116';
+import { mesh } from './kit.js?v=1797464116';
 
 // A two-metre strip of ripe grain. Cross the rows so the ears stay visible along the furrows.
 let grain;

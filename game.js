@@ -1,26 +1,26 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
-import { soundtrack } from './soundtrack.js?v=1797463958';
+import { soundtrack } from './soundtrack.js?v=1797464116';
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797463958';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797463958';
-import { drawPonds } from './ponds.js?v=1797463958';
-import { PLAN } from './villageplan.js?v=1797463958';
-import { buildField } from './field.js?v=1797463958';
-import { buildHouse } from './house.js?v=1797463958';
-import { buildVillage } from './village.js?v=1797463958';
-import { buildBattle } from './battle.js?v=1797463958';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797463958';
-import { animals } from './farm.js?v=1797463958';
-import { buildHamlet } from './hamlet.js?v=1797463958';
-import { particles } from './fx.js?v=1797463958';
-import { drawOverlay, overlayReady } from './ui.js?v=1797463958';
-import { K, faceAll, bamboo } from './common.js?v=1797463958';
-import { glow } from './px.js?v=1797463958';
-import { loadFighter } from './fighter.js?v=1797463958';
-import { buildTemple } from './temple.js?v=1797463958';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797463958';
-import { makeChar, SPX } from './chars.js?v=1797463958';
+import { makePost } from './post_ts.js?v=1797464116';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797464116';
+import { drawPonds } from './ponds.js?v=1797464116';
+import { PLAN } from './villageplan.js?v=1797464116';
+import { buildField } from './field.js?v=1797464116';
+import { buildHouse } from './house.js?v=1797464116';
+import { buildVillage } from './village.js?v=1797464116';
+import { buildBattle } from './battle.js?v=1797464116';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797464116';
+import { animals } from './farm.js?v=1797464116';
+import { buildHamlet } from './hamlet.js?v=1797464116';
+import { particles } from './fx.js?v=1797464116';
+import { drawOverlay, overlayReady } from './ui.js?v=1797464116';
+import { K, faceAll, bamboo } from './common.js?v=1797464116';
+import { glow } from './px.js?v=1797464116';
+import { loadFighter } from './fighter.js?v=1797464116';
+import { buildTemple } from './temple.js?v=1797464116';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797464116';
+import { makeChar, SPX } from './chars.js?v=1797464116';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -1374,11 +1374,14 @@ function rangeRow(id, get, set, show) {
 for (const [id, bus] of Object.entries(sound.levels)) {
   let value = Number(setting(id, 100));
   if (!Number.isFinite(value) || value < 0 || value > 100) value = 100;
+  // Music starts enabled on each visit. Keep the last nonzero volume.
+  if (id === 'music' && value === 0) value = 100;
   bus.gain.value = value / 100;
   if (id === 'music') $('unmute').hidden = value > 0;
   rangeRow(id, () => value, v => {
     if (id === 'music') $('unmute').hidden = v > 0;
-    value = v; bus.gain.setTargetAtTime(v / 100, AC.currentTime, .05); store(id, v);
+    value = v; bus.gain.setTargetAtTime(v / 100, AC.currentTime, .05);
+    if (id !== 'music' || v > 0) store(id, v);
   }, v => v + '%');
 }
 $('unmute').onclick = () => {
