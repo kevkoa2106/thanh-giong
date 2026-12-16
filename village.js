@@ -1,24 +1,24 @@
 // Set 3 — the village. Shots 'village' (dusk, steep overhead: cooking fires light one per beat, everyone brings rice)
 // and 'square' (night: Gióng stands and keeps rising; the iron horse breathes fire and every shadow swings)
 import * as THREE from 'three';
-import { glow } from './px.js?v=1797402964';
-import { mesh, box, fire } from './kit.js?v=1797402964';
-import { sky, stars, flick, particles } from './fx.js?v=1797402964';
-import { makeChar } from './chars.js?v=1797402964';
-import { K, earth, stoneM, faceAll, rig } from './common.js?v=1797402964';
-import { buildVillagePlan, PLAN } from './villageplan.js?v=1797402964';
-import { T, B, bar } from './story.js?v=1797402964';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797402964';
+import { glow } from './px.js?v=1797404404';
+import { mesh, box, fire } from './kit.js?v=1797404404';
+import { sky, stars, flick, particles } from './fx.js?v=1797404404';
+import { makeChar } from './chars.js?v=1797404404';
+import { K, earth, stoneM, faceAll, rig } from './common.js?v=1797404404';
+import { buildVillagePlan, PLAN } from './villageplan.js?v=1797404404';
+import { T, B, bar } from './story.js?v=1797404404';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797404404';
 
-export function buildVillage() {
+export function buildVillage(shared = false) {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#3a2c48', .01);
   const SK = sky({ top: '#1a1638', mid: '#5a3a6a', hor: '#d8846a', moonDir: new THREE.Vector3(.4, .3, -1), moonCol: '#ffe0c0', moonI: .6 }); scene.add(SK.mesh);
   const ST = stars(400, 7); scene.add(ST);
   const L = rig(scene, { keyCol: '#b8a0e0', keyI: .9, keyPos: [-20, 30, 18], hemiTop: '#6a5a9a', hemiBot: '#1e1418', hemiI: 1.1, shadowBox: 30, fillCol: '#c0b0ff', fillI: 1.4 });
-  scene.add(mesh(new THREE.BoxGeometry(140, .2, 140).translate(0, -.1, 0), earth('mix')));
+  if (!shared) scene.add(mesh(new THREE.BoxGeometry(140, .2, 140).translate(0, -.1, 0), earth('mix')));
   // the village plan (villageplan.js), turned as in the field set; Gióng sits in his yard, in front of the house
   const C = [-2, 8];   // the plan point at the world origin
-  const V = buildVillagePlan(scene, { at: (x, z) => [z - C[1], -(x - C[0])], rot: Math.PI / 2, home: true, night: true, win: true });
+  const V = buildVillagePlan(scene, { at: (x, z) => [z - C[1], -(x - C[0])], rot: Math.PI / 2, ground: shared, home: true, night: true, win: true });
   // a cooking fire before each of the 12 nearest houses (they face plan +z), and one in Gióng's yard
   const near = V.huts.slice(0, -1).map((h, i) => [h, i]).sort(([a], [b]) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 12);
   const huts = near.map(([h]) => h.obj);

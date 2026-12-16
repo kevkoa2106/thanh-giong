@@ -1,13 +1,13 @@
 // Set 2 — the house at night (cutaway diorama). Shots 'house' (the silent child) and 'yard' (the envoy's gong, the first words)
 import * as THREE from 'three';
-import { PX, ramp, h2, texOf, glow } from './px.js?v=1797402964';
-import { mesh, box, fire } from './kit.js?v=1797402964';
-import { sky, stars, flick } from './fx.js?v=1797402964';
-import { makeChar } from './chars.js?v=1797402964';
-import { K, thatch, mud, earth, woodM, faceAll, mist, rig } from './common.js?v=1797402964';
-import { buildVillagePlan } from './villageplan.js?v=1797402964';
-import { T } from './story.js?v=1797402964';
-import { track, seg, ss, lerp } from './vendor/lib.js?v=1797402964';
+import { PX, ramp, h2, texOf, glow } from './px.js?v=1797404404';
+import { mesh, box, fire } from './kit.js?v=1797404404';
+import { sky, stars, flick } from './fx.js?v=1797404404';
+import { makeChar } from './chars.js?v=1797404404';
+import { K, thatch, mud, earth, woodM, faceAll, mist, rig } from './common.js?v=1797404404';
+import { buildVillagePlan } from './villageplan.js?v=1797404404';
+import { T } from './story.js?v=1797404404';
+import { track, seg, ss, lerp } from './vendor/lib.js?v=1797404404';
 
 function matTex() {   // woven rush mat
   const P = new PX(40, 56), R = ramp(['#4a3a1c', '#7a6230', '#a48a48', '#c8b06a'], .3);
@@ -15,13 +15,13 @@ function matTex() {   // woven rush mat
   return texOf(P.done());
 }
 
-export function buildHouse() {
+export function buildHouse(shared = false) {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#1e2a46', .016);
   const SK = sky({ top: '#04060f', mid: '#0e1730', hor: '#24345a', moonDir: new THREE.Vector3(-.5, .45, -1), moonCol: '#dfe8ff' }); scene.add(SK.mesh);
   const ST = stars(500, 4); scene.add(ST);
   const L = rig(scene, { keyCol: '#8fa8e0', keyI: 1.5, keyPos: [-14, 18, -8], hemiTop: '#6a7cb0', hemiBot: '#2a2228', hemiI: 1.8, shadowBox: 14, fillCol: '#b0c0f0', fillI: 2.2 });
   // yard and house platform
-  scene.add(mesh(new THREE.BoxGeometry(60, .2, 60).translate(0, -.1, 0), earth('mix')));
+  if (!shared) scene.add(mesh(new THREE.BoxGeometry(60, .2, 60).translate(0, -.1, 0), earth('mix')));
   scene.add(mesh(new THREE.BoxGeometry(8.4, .25, 5.8).translate(0, .125, 0), earth('dirt')));
   const wm = mud(1), wd = woodM(), th = thatch(0);
   const walls = [], wall = (w, h, d, x, z) => { const m = box(w, h, d, wm); m.position.set(x, .25, z); scene.add(m); walls.push(m); return m; };
@@ -45,7 +45,7 @@ export function buildHouse() {
   const redP = new THREE.Mesh(new THREE.PlaneGeometry(.5, 1.3), new THREE.MeshStandardMaterial({ color: '#8a1a14', emissive: '#3a0806' })); redP.position.set(1.4, 2.2, -2.68); scene.add(redP);
   for (const [x, z, r] of [[3.3, -2, .38], [3.5, -1.1, .3], [-3.4, -2.1, .34]]) { const j = new THREE.Mesh(new THREE.CylinderGeometry(r * .8, r, r * 2.2, 10), new THREE.MeshStandardMaterial({ color: '#6a3e26', roughness: .8 })); j.position.set(x, .25 + r * 1.1, z); j.castShadow = j.receiveShadow = true; scene.add(j); }
   // the yard and the village around it: one plan shared with the other sets (villageplan.js)
-  const village = buildVillagePlan(scene, { night: true });
+  const village = buildVillagePlan(scene, { night: true, ground: shared });
   // people
   const boy = makeChar('boy'); boy.root.position.set(.9, .26, .5); scene.add(boy.root); boy.blob.position.y = .015; boy.mesh.position.y = -.06;   // sprite rows below the feet are empty: sink it onto the mat
   const mom = makeChar('mother'); mom.root.position.set(-1.6, .25, .9); scene.add(mom.root);

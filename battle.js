@@ -1,12 +1,12 @@
 // Set 4 — the battlefield in smoke. Shots 'charge' (lateral track with the charge) and 'bamboo' (dive: the staff breaks, the bamboo)
 import * as THREE from 'three';
-import { PX, ramp, texOf, billboard, glow } from './px.js?v=1797402964';
-import { mesh, fire, ridge } from './kit.js?v=1797402964';
-import { sky, flick, particles } from './fx.js?v=1797402964';
-import { makeChar, crowd } from './chars.js?v=1797402964';
-import { K, earth, bamboo, tree, faceAll, rig } from './common.js?v=1797402964';
-import { T, SHOTS } from './story.js?v=1797402964';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797402964';
+import { PX, ramp, texOf, billboard, glow } from './px.js?v=1797404404';
+import { mesh, fire, ridge } from './kit.js?v=1797404404';
+import { sky, flick, particles } from './fx.js?v=1797404404';
+import { makeChar, crowd } from './chars.js?v=1797404404';
+import { K, earth, bamboo, tree, faceAll, rig } from './common.js?v=1797404404';
+import { T, SHOTS } from './story.js?v=1797404404';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797404404';
 
 export function bannerTex(seed) {   // invader banner: dark cloth on a pole
   const P = new PX(26, 70), R = ramp(['#1a0c0c', '#3a1414', '#5a1e18', '#7a2a1e'], .3), Pl = ramp(['#1e140c', '#3a2a18'], .3);
@@ -15,17 +15,20 @@ export function bannerTex(seed) {   // invader banner: dark cloth on a pole
   P.outline(.4); return texOf(P.done());
 }
 
-export function buildBattle() {
+export function buildBattle(shared = false) {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#7a5a44', .005);
   const SK = sky({ top: '#3a2c34', mid: '#9a6844', hor: '#e8a868', moonDir: new THREE.Vector3(.6, .1, -1), moonCol: '#ffd8a0', moonI: 1.2 }); scene.add(SK.mesh);
   const L = rig(scene, { keyCol: '#ffc890', keyI: 1.5, keyPos: [-30, 24, 34], hemiTop: '#c8a080', hemiBot: '#3a2a20', hemiI: 1.15, shadowBox: 40, fillCol: '#ffe0c0', fillI: 2 });
-  scene.add(mesh(new THREE.BoxGeometry(500, .2, 400).translate(60, -.1, -100), earth('burnt')));
-  const r1 = ridge(500, 26, '#6a4a3a', 5, { f: .012 }); r1.position.set(60, 0, -80); scene.add(r1);
-  // background layers (fill the field once the haze is thin): far hills, near hills, a tree line, the invaders' camp with burning tents
-  const r2 = ridge(700, 48, '#8a6a5a', 9, { f: .007 }); r2.position.set(60, 0, -150); scene.add(r2);
-  const r0 = ridge(400, 12, '#4a3428', 13, { f: .02 }); r0.position.set(60, 0, -46); scene.add(r0);
+  if (!shared) {
+    scene.add(mesh(new THREE.BoxGeometry(500, .2, 400).translate(60, -.1, -100), earth('burnt')));
+    const r1 = ridge(500, 26, '#6a4a3a', 5, { f: .012 }); r1.position.set(60, 0, -80); scene.add(r1);
+    // background layers (fill the field once the haze is thin): far hills, near hills, a tree line, the invaders' camp with burning tents
+    const r2 = ridge(700, 48, '#8a6a5a', 9, { f: .007 }); r2.position.set(60, 0, -150); scene.add(r2);
+    const r0 = ridge(400, 12, '#4a3428', 13, { f: .02 }); r0.position.set(60, 0, -46); scene.add(r0);
+  }
   const n0 = scene.children.length;   // everything after this is the battle itself: the game lifts it into its open world as `G`
-  for (let i = 0; i < 26; i++) scene.add(tree(i % 3 ? 'areca' : 'banyan', -40 + i * 6 + Math.sin(i * 2.3) * 2, -32 - (i % 4) * 2.5, i % 3 ? 1.1 : .9, i));
+  const grove = new THREE.Group(); scene.add(grove);
+  for (let i = 0; i < 26; i++) grove.add(tree(i % 3 ? 'areca' : 'banyan', -40 + i * 6 + Math.sin(i * 2.3) * 2, -32 - (i % 4) * 2.5, i % 3 ? 1.1 : .9, i));
   const tentM = new THREE.MeshStandardMaterial({ color: '#4a2a20', roughness: .9 });
   const camp = [...Array(14)].map((_, i) => { const x = -30 + i * 8.5 + Math.sin(i) * 2, z = -19 - (i % 3) * 3; const c = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 7), tentM); c.position.set(x, 1.3, z); c.castShadow = c.receiveShadow = true; scene.add(c);
     const b = billboard(bannerTex(i + 20), 26 / 24 * 1.6, 70 / 24 * 1.6, { shadow: true }); b.position.set(x + 2.2, 0, z + .5); b.userData.face = 1; scene.add(b); return [x, z]; });
@@ -36,7 +39,7 @@ export function buildBattle() {
   const Rn = mulberry(11), NS = 64, men = crowd('soldier', NS), down = crowd('soldierDown', NS);
   const pos = men.map((m, i) => { const x = -2 + (i % 16) * 4 + Rn() * 2, z = -7 + Math.floor(i / 16) * 3.5 + Rn() * 1.5; scene.add(m.root); scene.add(down[i].root); return [x, z, Rn()]; });
   for (let i = 0; i < 14; i++) { const b = billboard(bannerTex(i), 26 / 24 * 1.4, 70 / 24 * 1.4, { shadow: true }); b.position.set(i < 9 ? 4 + i * 7 : -20 + (i - 9) * 22, 0, i < 9 ? -9 + (i % 3) * 5 : 13); b.userData.face = 1; scene.add(b); }
-  for (let i = 0; i < 26; i++) scene.add(bamboo(44 + (i % 9) * 1.6 + Math.sin(i) * .6, -10 + Math.floor(i / 9) * 1.4, 1.3 + (i % 3) * .1, false, i));
+  for (let i = 0; i < 26; i++) grove.add(bamboo(44 + (i % 9) * 1.6 + Math.sin(i) * .6, -10 + Math.floor(i / 9) * 1.4, 1.3 + (i % 3) * .1, false, i));
   const grassFires = [...Array(22)].map((_, i) => { const f = fire(1.1 + (i % 3) * .3, { seed: i, i: 3.2 }); f.position.set(-22 + i * 3.2, 0, -1 + Math.sin(i * 1.9) * 2.5); scene.add(f); const g = glow('#ff8a3a', 2.2, 1); g.position.copy(f.position).setY(.6); scene.add(g); return { f, g }; });
   const smoke = particles(160, (i, t, o) => { const R = mulberry(i * 13 + 5), ph = R(), x0 = -40 + R() * 110, z0 = -16 + R() * 26, life = (t * .07 + ph) % 1; o.x = x0 + life * 10; o.y = .5 + life * 12; o.z = z0; o.s = 4 + life * 6; o.a = .05 * Math.sin(life * Math.PI); o.r = .5; o.g = .42; o.b = .36; }, { soft: 1, blend: THREE.NormalBlending }); scene.add(smoke);
   const sparks = particles(90, (i, t, o) => { const R = mulberry(i * 3 + 2), ph = R(), x0 = -22 + R() * 70, z0 = -2 + R() * 5, life = (t * .9 + ph) % 1; o.x = x0 + life * 2; o.y = life * 6; o.z = z0; o.s = .08; o.a = (1 - life) * .9; o.r = 1; o.g = .6; o.b = .2; }); scene.add(sparks);
@@ -98,5 +101,5 @@ export function buildBattle() {
     return { subj };
   }
   const G = new THREE.Group(); scene.children.slice(n0).forEach(o => G.add(o)); scene.add(G);
-  return { scene, update, rider, men, down, pos, breath, bHalo, S, G, setX: v => xo = v };   // used by the game
+  return { scene, update, rider, men, down, pos, breath, bHalo, S, G, grove, setX: v => xo = v };   // used by the game
 }

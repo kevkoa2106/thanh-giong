@@ -4,9 +4,9 @@
 // a paved courtyard behind a brick wall with a gate. Inside, a small bronze Gióng rears on his horse above a twisting
 // flame. Every part carries userData.at (0…1): when it appears in the scene's timelapse. The front faces +z.
 import * as THREE from 'three';
-import { PX, ramp, glow, h2, texOf } from './px.js?v=1797402964';
-import { mat, mesh } from './kit.js?v=1797402964';
-import { makeChar } from './chars.js?v=1797402964';
+import { PX, ramp, glow, h2, texOf } from './px.js?v=1797404404';
+import { mat, mesh } from './kit.js?v=1797404404';
+import { makeChar } from './chars.js?v=1797404404';
 
 const pxMat = (n, f, o = {}) => { const P = new PX(n, n); P.fill(f); const m = mat(P.done()); if (o.side) m.side = o.side; return m; };
 // brick: one warm red family with a few darker and lighter bricks, warm grey mortar, and each brick shaded as pixel

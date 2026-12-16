@@ -1,7 +1,7 @@
 // All ponds in a scene share one water level and one reflected view.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { fbm } from './px.js?v=1797402964';
+import { fbm } from './px.js?v=1797404404';
 
 const mirror = new Reflector(new THREE.PlaneGeometry(), { textureWidth: 512, textureHeight: 288, multisample: 0 });
 mirror.rotation.x = -Math.PI / 2;
@@ -13,7 +13,7 @@ export function pond(radius, seed = 1) {
   const field = new THREE.DataTexture(pixels, N, N);
   field.needsUpdate = true;
   field.magFilter = field.minFilter = THREE.LinearFilter;
-  const center = new THREE.Vector3(), hoof = new THREE.Vector2(Infinity, Infinity);
+  const local = new THREE.Vector3(), hoof = new THREE.Vector2(Infinity, Infinity);
   const cells = [], dx = 2 * radius / N;
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
     const k = j * N + i;
@@ -77,8 +77,8 @@ export function pond(radius, seed = 1) {
     } else elapsed += delta;
     last = material.uniforms.time.value = time;
     if (rider) {
-      mesh.getWorldPosition(center);
-      const x = (rider.x - center.x) / dx + N / 2, y = (center.z - rider.z) / dx + N / 2;
+      mesh.worldToLocal(local.copy(rider));
+      const x = local.x / dx + N / 2, y = local.y / dx + N / 2;
       const travel = Math.hypot(x - hoof.x, y - hoof.y) * dx;
       if (delta > 0 && delta < .25 && travel < 3 && x > 3 && x < N-3 && y > 3 && y < N-3) {
         stride += travel;

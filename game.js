@@ -1,23 +1,24 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797402964';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797402964';
-import { drawPonds } from './ponds.js?v=1797402964';
-import { buildField } from './field.js?v=1797402964';
-import { buildHouse } from './house.js?v=1797402964';
-import { buildVillage } from './village.js?v=1797402964';
-import { buildBattle } from './battle.js?v=1797402964';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797402964';
-import { animals } from './farm.js?v=1797402964';
-import { buildHamlet } from './hamlet.js?v=1797402964';
-import { particles } from './fx.js?v=1797402964';
-import { drawOverlay, overlayReady } from './ui.js?v=1797402964';
-import { K, faceAll, bamboo } from './common.js?v=1797402964';
-import { glow } from './px.js?v=1797402964';
-import { loadFighter } from './fighter.js?v=1797402964';
-import { buildTemple } from './temple.js?v=1797402964';
-import { makeChar, SPX } from './chars.js?v=1797402964';
+import { makePost } from './post_ts.js?v=1797404404';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797404404';
+import { drawPonds } from './ponds.js?v=1797404404';
+import { PLAN } from './villageplan.js?v=1797404404';
+import { buildField } from './field.js?v=1797404404';
+import { buildHouse } from './house.js?v=1797404404';
+import { buildVillage } from './village.js?v=1797404404';
+import { buildBattle } from './battle.js?v=1797404404';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797404404';
+import { animals } from './farm.js?v=1797404404';
+import { buildHamlet } from './hamlet.js?v=1797404404';
+import { particles } from './fx.js?v=1797404404';
+import { drawOverlay, overlayReady } from './ui.js?v=1797404404';
+import { K, faceAll, bamboo } from './common.js?v=1797404404';
+import { glow } from './px.js?v=1797404404';
+import { loadFighter } from './fighter.js?v=1797404404';
+import { buildTemple } from './temple.js?v=1797404404';
+import { makeChar, SPX } from './chars.js?v=1797404404';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -27,7 +28,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(30, W / H, .1, 2000);
-const field = buildField(), house = buildHouse(), village = buildVillage(), battle = buildBattle(), summit = buildSummit();
+const field = buildField(true), house = buildHouse(true), village = buildVillage(true), battle = buildBattle(true), summit = buildSummit();
 const SETS = { field, fieldEnd: field, house, yard: house, village, square: village, charge: battle, bamboo: battle, summit };
 const setOf = id => SETS[id];
 // anti-aliasing (settings): Off = no multisampling, MSAA = 4× multisampling, SSAA = also render at 2× and scale down
@@ -54,6 +55,8 @@ const DIST = { Near: { far: 35, blur: 1 }, Medium: { far: 70, blur: .65 }, Far: 
 let dist = 'Max';
 try { const s = localStorage.getItem('tg.dist'); if (s in DIST) dist = s; } catch {}
 function frame(S, t, shot, after, distBlur = false) {
+  placeLandscape(S);
+  if (S === field) for (const b of THICKET) b.material = shot.id === 'fieldEnd' ? b.userData.gold : b.userData.green;
   jet.visible = false;
   post.dof.scene = S.scene; camera.far = after && !cut ? DIST[dist].far : 2000;   // every camera path below updates the projection
   V.fade.value = 1; post.bloom.strength = .55; post.bloom.radius = .75; post.bloom.threshold = .85; renderer.toneMappingExposure = 1.15;
@@ -66,13 +69,19 @@ function frame(S, t, shot, after, distBlur = false) {
   post.dof.maxCoc = Math.max(post.dof.maxCoc, 24 * K); V.sat.value *= 1.16; V.contrast.value = .28;
   if (after && distBlur) { post.dof.maxCoc *= DIST[dist].blur; post.dof.tiltAmt *= DIST[dist].blur; }
   const fog = S.scene.fog, d0 = fog.density;
-  if (after && !cut && dist !== 'Max') fog.density = Math.max(d0, 1.9 / DIST[dist].far);
-  if (S === WORLD) { faceAll(S.scene, camera); camera.updateMatrixWorld(); updateAnimals(clock, camera); }
-  drawPonds(S.ponds, S.scene, camera, renderer, cut ? t : clock, S.riderPosition);
+  if (after && !cut && camera.far < 2000) fog.density = Math.max(d0, 1.9 / DIST[dist].far);
+  if (S === field || S === WORLD || S === summit) faceAll(S.scene, camera);
+  if (S === house) faceAll(summit.landscape, camera, Math.PI/2);
+  camera.updateMatrixWorld();
+  summit.landscape.updateWorldMatrix(true, false);
+  animalCamera.matrixWorld.copy(summit.landscape.matrixWorld).invert().multiply(camera.matrixWorld);
+  animalCamera.position.setFromMatrixPosition(animalCamera.matrixWorld);
+  updateAnimals(clock, animalCamera);
+  drawPonds(S.ponds?.[0]?.visible ? S.ponds : VIL.ponds, S.scene, camera, renderer, cut ? t : clock, S.riderPosition);
   post.composer.render(); fog.density = d0;
 }
 const filmFrame = t => {
-  const shot = shotAt(t), moved = shot.id === 'field' && printHidden;   // the footprint shot, played where the game hid the print
+  const shot = shotAt(t), moved = shot.id === 'field';   // the footprint shot, played where the game hid the print
   frame(setOf(shot.id), t, shot, moved ? r => {
     const d = new THREE.Vector3(PRINT.x - PRINT_FILM.x, 0, PRINT.z - PRINT_FILM.z);
     camera.position.add(d); field.W.root.position.add(d); field.L.fill.position.add(d); field.L.key.position.add(d); field.L.key.target.position.copy(d);
@@ -251,20 +260,43 @@ const fade = (o, ms = 600) => new Promise(r => { $('fade').style.transition = `o
 const toField = field.village.at;
 const HUT_BLOCK = field.village.huts.map(h => ({ hit: (px, pz, yy) => yy < 4.6 && Math.hypot(px - h.x, pz - h.z) < h.r + .2, objs: [h.obj] }));
 const fieldSolids = [...field.village.circles, ...field.bams.slice(field.village.bams.length).map(b => [b.position.x, b.position.z, .45])];
-// the footprint, hidden for play in the paddy's far corner (on the left as she comes out of the gate), inside a bamboo
-// thicket that opens only on the far side, where the film's woman comes from; the footprint cutscene is the film's shot moved here
-const PRINT_FILM = new THREE.Vector3(-.6, 0, 3.9), PRINT = new THREE.Vector3(24, 0, 13);   // where she steps: in the film, in play
-const GAP = Math.atan2(6.8 - 3.9, -6.5 + .6);   // the film's walk into the print (field.js): she comes in from there
-const THICKET = [...Array(14)].map((_, i) => i / 14 * Math.PI * 2).filter(a => Math.abs(Math.atan2(Math.sin(a - GAP), Math.cos(a - GAP))) > .5).map((a, i) => {
-  const b = bamboo(PRINT.x + Math.cos(a) * 4.6, PRINT.z + Math.sin(a) * 4.6, 1.2 + (i % 3) * .1, false, 40 + i);
-  b.visible = false; field.scene.add(b); fieldSolids.push([b.position.x, b.position.z, 1.25]); return b;   // 1.25: stems ~2 apart overlap, no squeezing through
-});
-let printHidden = false;
-const hidePrint = on => { printHidden = on; field.fp.position.set(on ? PRINT.x - PRINT_FILM.x : 0, .02, on ? PRINT.z - PRINT_FILM.z : 0); THICKET.forEach(b => b.visible = on); field.L.key.target.position.set(0, 0, 0); };
+const PRINT_FILM = new THREE.Vector3(-.6, 0, 3.9), PRINT = new THREE.Vector3();
+const GAP = Math.atan2(6.8 - 3.9, -6.5 + .6);
+const entrance = new THREE.Vector3();
+const THICKET = [...Array(14)].map((_, i) => i / 14 * Math.PI * 2)
+  .filter(a => Math.abs(Math.atan2(Math.sin(a-GAP), Math.cos(a-GAP))) > .5)
+  .map((a,i) => {
+    const b = bamboo(0, 0, 1.2 + (i%3)*.1, false, 40+i);
+    b.userData.green = b.material;
+    b.userData.gold = bamboo(0,0,1,true,40+i).material;
+    b.userData.angle = a; field.paddies.add(b); return b;
+  });
+function placePrint(start) {
+  // Sample clear paddy interiors, leaving room for the entire thicket and its approach.
+  PRINT.set(0,0,1);
+  for (let i=0; i<100; i++) {
+    const x = Math.random()*45-22, z = Math.random()*26-13;
+    if (Math.hypot(x-start.x,z-start.z)>50 || [-20,-8,8,20].some(d=>Math.abs(x-d)<3.5)
+      || [-17,-8,8,18].some(d=>Math.abs(z-d)<3.5) || (x < -8 && z > -9)
+      || field.ponds.some(p => Math.hypot(x-p.position.x,z-p.position.z) < 5+p.geometry.parameters.width/2)
+      || fieldSolids.some(([u,v,r]) => Math.hypot(x-u,z-v)<7+r)) continue;
+    PRINT.set(x,0,z); break;
+  }
+  entrance.set(PRINT.x+6*Math.cos(GAP),0,PRINT.z+6*Math.sin(GAP));
+  for (const b of THICKET) {
+    const a = b.userData.angle;
+    b.position.set(PRINT.x+4.6*Math.cos(a),0,PRINT.z+4.6*Math.sin(a));
+    const c = b.userData.collider;
+    c[0] = origin.x-b.position.x; c[1] = origin.z-b.position.z;
+    b.visible = true; b.material = b.userData.green;
+  }
+  field.fp.position.set(PRINT.x,.02,PRINT.z);
+  field.L.key.target.position.set(0,0,0);
+}
 // villagers: walk their paths, stop and turn to her when she is near; Tâm knows about the footprint
 // positions are plan coordinates (villageplan.js), placed with the field set's transform
 const NPCS = [
-  { kind: 'farmer', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'It’s hidden in the bamboo thicket in the far corner of the paddy, on your left as you go out of the gate.', 'The way in is round the far side. Go and see it for yourself!'] },
+  { kind: 'farmer', name: 'Farmer Tâm', at: [-26, 6.6], key: true, lines: ['Grandmother! I was just coming to find you.', 'At dawn I saw something in the paddy: a footprint, bigger than a buffalo!', 'Look for a ring of bamboo in the paddies beyond the gate.', 'There’s a gap between the stems. Go and see it for yourself!'] },
   { kind: 'villager', name: 'Mrs. Hoa', path: [[-14, 3.7], [-22, 3.7]], lines: ['The rice is heavy this year. Heaven is kind to Phù Đổng.'] },
   { kind: 'villager2', name: 'Mr. Bảo', path: [[-12.3, -17], [-12.3, -3]], lines: ['Traders say invaders are gathering beyond the river…', 'May the King keep us safe.'] },
   { kind: 'girl', name: 'Mrs. Lan', path: [[-12.3, 9], [-12.3, 21]], lines: ['Good morning, Grandmother! Off to the fields so early?'] },
@@ -278,8 +310,6 @@ const NPCS = [
   .map(d => { const c = makeChar(d.kind); field.scene.add(c.root); const [x, z] = d.at ?? d.path[0]; return { ...d, c, pos: new THREE.Vector3(x, 0, z), seg: 1, wait: 0, walk: 0, flip: false }; });
 const TALK_R = 2.2, FIND_TAM = 'Find Farmer Tâm at the village gate. Something happened this morning.';
 const START = toField(-18, 4.6);
-const [hx0, hx1, hz0, hz1] = (() => { const [x0, x1, z0, z1] = [-24, 20, -20, 24], a = toField(x0, z0), b = toField(x1, z1); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; })();
-const EDGE = [[-33, hx0, -77, hz1], [hx1, 33, -77, hz1]];   // beside the hedge, outside it: no way round the back   // on the main lane in the middle of the village
 function moveNpcs(dt, p, talking) {
   for (const n of NPCS) {
     n.moving = false;
@@ -313,25 +343,38 @@ function say(n, i) {
 }
 
 function act1() {
-  const p = new THREE.Vector3(START[0], 0, START[1]), o = { speed: 2.2, solids: fieldSolids, boxes: [...field.village.boxes, ...EDGE], r: .35, bounds: [-31.5, 31.5, -76, 20], flip: false };
+  const p = new THREE.Vector3(START[0], 0, START[1]);
+  const ground = (x,z) => hGround(origin.x-x,origin.z-z)-PY;
+  placePrint(p);
+  const solids = [...summit.solids,...VIL.circles,[PINE.x,PINE.z,1.6]].map(([x,z,r])=>[origin.x-x,origin.z-z,r]);
+  const boxes = VIL.boxes.map(([a,b,c,d])=>[origin.x-b,origin.x-a,origin.z-d,origin.z-c]);
+  const o = { speed: 2.2, boxes, r: .35, bounds: [origin.x-1500,origin.x+1500,origin.z-1500,origin.z+1500], flip: false };
+  followY = undefined; clearance = 0;
   const tam = NPCS.find(n => n.key);
   yaw = Math.PI; pitch = .42; lift = 0; let walk = 0, stomp = 0, told = false, toldAt = 0, talking = null, line = 0;
-  hidePrint(true);
+  o.solids = [...solids, ...NPCS.map(n => [n.pos.x, n.pos.z, .55])];
+  field.riderPosition = p;
   hint(FIND_TAM); keysLine('WASD move · mouse look (click) · Shift run · E talk · P settings');
   playMix(.5, bar(3) - .3, true);
   interact = () => {
     if (talking) {
       if (++line < talking.lines.length) return say(talking, line);
       if (talking.key && !told) { told = true; toldAt = clock; }
-      hint(told ? 'Find the footprint in the bamboo thicket, in the far corner of the paddy' : FIND_TAM);
+      hint(told ? 'Find the footprint inside the bamboo ring beyond the gate' : FIND_TAM);
       talking = null; return say(null);
     }
-    const n = nearestNpc(p); if (n) { talking = Math.random() < .12 ? { name: n.name, pos: n.pos, lines: ['Duma, why touch me?'] } : n; line = 0; say(talking, 0); hint(''); }   // now and then, a villager who'd rather not
+    const n = nearestNpc(p); if (n) { talking = !n.key && Math.random() < .12 ? { name: n.name, pos: n.pos, lines: ['Duma, why touch me?'] } : n; line = 0; say(talking, 0); hint(''); }   // now and then, a villager who'd rather not
   };
   play = dt => {
     moveNpcs(dt, p, talking);
-    o.solids = [...fieldSolids, ...NPCS.map(n => [n.pos.x, n.pos.z, .55])];
-    const moving = !stomp && !talking && walker(p, o, dt); if (moving) walk += dt;
+    NPCS.forEach((n,i) => { const c = o.solids[solids.length+i]; c[0] = n.pos.x; c[1] = n.pos.z; });
+    const ox = p.x, oz = p.z;
+    let moving = !stomp && !talking && walker(p, o, dt);
+    if (moving) {
+      if (Math.hypot(origin.x-p.x,origin.z-p.z)>1450 || ground(p.x,p.z)-p.y > 1.25*Math.hypot(p.x-ox,p.z-oz)) {
+        p.x = ox; p.z = oz; moving = false;
+      } else { p.y = ground(p.x,p.z); walk += dt; }
+    }
     const near = !talking && !stomp && nearestNpc(p);
     $('talk').textContent = near ? `E — talk to ${near.name}` : '';
     if (!stomp && p.distanceTo(PRINT) < 1.1) { stomp = clock; interact = null; hint(''); keysLine(''); p.copy(PRINT); stopMix(.3); }
@@ -339,14 +382,15 @@ function act1() {
     frame(field, clock, SHOTS[0], () => {
       const Wm = field.W; Wm.root.position.copy(p);
       Wm.frame(stomp ? 'step' : moving ? 'w' + (Math.floor(walk * 7) % 4) : (Math.floor(clock * 1.2) % 2 ? 'idle' : 'idle1'));
-      chase(p, 7.5, 1.2, 0, HUT_BLOCK, dt);
+      chase(p, 7.5, 1.2, p.y, HUT_BLOCK, dt, ground);
+      field.scene.fog.density = .0012;
       if (talking) o.flip = (talking.pos.x - p.x) * Math.cos(yaw) - (talking.pos.z - p.z) * Math.sin(yaw) < 0;   // face whoever she talks to
       Wm.face(camera, o.flip); drawNpcs(p);
       if (stomp || talking) guide.visible = false;
-      else if (told && (p.distanceTo(PRINT) < 14 || clock - toldAt > 90)) drawGuide(field.scene, p, PRINT, 0, 1, clock);   // only close by, or after a long search
+      else if (told && (p.distanceTo(PRINT) < 14 || clock - toldAt > 90)) drawGuide(field.scene, p, p.distanceTo(PRINT) < 5.6 ? PRINT : entrance, ground, 1, clock);   // only close by, or after a long search
       else if (told) guide.visible = false;
-      else drawGuide(field.scene, p, tam.pos, 0, .8, clock, 3.1);
-      const subj = p.clone().setY(.9); post.dof.focus = camera.position.distanceTo(subj);
+      else drawGuide(field.scene, p, tam.pos, ground, .8, clock, 3.1);
+      const subj = p.clone().setY(p.y+.9); post.dof.focus = camera.position.distanceTo(subj);
       return { subj };
     }, true);
   };
@@ -629,14 +673,57 @@ async function envoyNight() {
 // —— the open world, from the ride out to the summit: Sóc Sơn's set, with the battlefield (battle.js's G) on the plain at its
 // foot and a copy of the village beyond it; cutscenes put the battlefield back in its own set for the film
 const PY = PLAIN, BO = new THREE.Vector3(44, PY, 1011);   // the plain's height; the battlefield's origin (he charges along +x, onto the mountain's foot)
-const villG = new THREE.Group(); villG.position.y = PY; summit.scene.add(villG);
+const villG = new THREE.Group(); villG.position.y = PY; summit.landscape.add(villG);
 const TEMPLE = new THREE.Vector3(-92, PY, 962);   // where the village builds Gióng's temple: its north edge, at the end of a lane
 const VIL = buildHamlet(villG, { exit: [-56, 1006.4], centre: [-98, 1012], temple: [TEMPLE.x, TEMPLE.z], seed: 7 });   // a village grown from a seed; its main lane leaves at the ride out's start
-const GATE = new THREE.Vector3(-56, PY, 1006.4), MID = new THREE.Vector3(-10, PY, 1005);   // just outside the gate; between village and battlefield
-const updateAnimals = animals(summit.scene, hGround, VIL.farm);
+const wildlife = new THREE.Group(), animalCamera = new THREE.Camera();
+summit.landscape.add(wildlife);
+const updateAnimals = animals(wildlife, hGround, VIL.farm);
 const WORLD = { ponds: VIL.ponds, scene: summit.scene, update(t, shot, cam, pst, r) { battle.update(t, CHARGE, cam, pst, r); return summit.update(SHOTS[7].a + .5, SHOTS[7], cam, pst, r); } };
-const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; summit.setPlay(true); };
-const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; summit.setPlay(false); };
+// Keep the local coordinates used by each story camera. Move the same land beneath it.
+// The village faces north over its paddies toward Sóc Sơn.
+const origin = new THREE.Vector3(32, PY, 1136);
+const [gateX,gateZ] = toField(...PLAN.gate);
+const GATE = new THREE.Vector3(origin.x-gateX, PY, origin.z-gateZ-5);
+const MID = origin.clone().lerp(BO,.5);
+const homestead = new THREE.Group();
+homestead.rotation.y = Math.PI;
+homestead.name = 'Phù Đổng paddies';
+homestead.position.copy(origin); homestead.position.y += .01;
+homestead.add(field.paddies, field.homes, field.fp);
+battle.grove.position.copy(BO);
+summit.landscape.add(battle.grove);
+for (const b of THICKET) {
+  b.userData.collider = [0,0,1.25];
+  VIL.circles.push(b.userData.collider);
+}
+summit.landscape.add(homestead);
+for (const [x,z,r] of fieldSolids) VIL.circles.push([origin.x-x,origin.z-z,r]);
+for (const [a,b,c,d] of field.village.boxes) VIL.boxes.push([origin.x-b,origin.x-a,origin.z-d,origin.z-c]);
+function placeLandscape(set) {
+  const land = summit.landscape;
+  if (land.parent === set.scene) return;
+  set.scene.add(land);
+  land.rotation.y = 0;
+  land.position.set(0,0,0);
+  if (set === battle) land.position.sub(BO);
+  if (set === field || set === house || set === village) {
+    land.rotation.y = set === house ? Math.PI/2 : Math.PI;
+    land.position.copy(origin).negate().applyEuler(land.rotation);
+    const [hx,hz] = toField(0,0);
+    if (set === house) land.position.add(new THREE.Vector3(hz,0,-hx));
+    if (set === village) {
+      const [vx,vz] = village.at(0,0);
+      land.position.add(new THREE.Vector3(vx-hx,0,vz-hz));
+    }
+  }
+  field.homes.visible = set !== house && set !== village;
+  THICKET.forEach(b => { b.visible = true; b.material = b.userData.green; });
+  if (set !== field) field.bams.forEach(b => b.visible = true);
+}
+summit.setPlay(true);
+const toWorld = () => { if (battle.G.parent !== summit.scene) { summit.scene.add(battle.G); battle.G.position.copy(BO); } summit.rider.root.visible = false; };
+const toFilm = () => { battle.scene.add(battle.G); battle.G.position.set(0, 0, 0); summit.rider.root.visible = true; };
 const worldLight = () => { summit.L.hemi.intensity = 2.3; summit.L.key.intensity = 3.1; renderer.toneMappingExposure = 1.5; };   // the low sun leaves the plain and slopes too dark to read
 const freshFoes = () => battle.pos.map(([x, z, r]) => ({ x, z, r, alive: true, fled: false, hp: 2, cd: 0, stun: 0, hitT: -9 }));
 function moveFoes(dt, p, won) {   // standing invaders close in round the horse; when the battle is won they run for their camp
@@ -673,8 +760,8 @@ const birds = particles(30, (i, t, o) => {
   const age = flock ? t - flock.t : 99;
   o.r = o.g = o.b = .06; o.s = 1.1 + .6 * Math.abs(Math.sin(t * 16 + i * 1.7));   // wings: the dot grows and shrinks
   if (age > 8) {   // no flock flushed: they wheel round high over the peak
-    const a = t * .22 + i * .21, R = 12 + (i % 5) * 2.5;
-    o.x = Math.cos(a) * R; o.z = Math.sin(a) * R; o.y = 14 + Math.sin(t * .6 + i) * 2 + (i % 3) * 1.5; o.a = 1; return;
+    const a = t * .22 + i * .21, R = 62 + (i % 5) * 4;
+    o.x = Math.cos(a) * R; o.z = Math.sin(a) * R; o.y = 34 + Math.sin(t * .6 + i) * 2 + (i % 3) * 1.5; o.a = 1; return;
   }
   const sp = 5 + rnd(i) * 3;
   o.x = flock.x + (rnd(i + 50) - .5) * 5 + flock.dx * age * sp + Math.sin(age * 2 + i) * .8;
@@ -686,7 +773,8 @@ summit.scene.add(birds);
 
 // —— Act 3 — the battle: ride the iron horse through the invaders; the staff breaks, then the bamboo ——
 const CHARGE = SHOTS[5], BAM = SHOTS[6], GOAL = 25, HP = 100;   // invaders to drive back with the staff, then as many with the bamboo; his strength
-const GROVE = [...Array(26)].map((_, i) => [44 + (i % 9) * 1.6 + Math.sin(i) * .6, -10 + Math.floor(i / 9) * 1.4, 1]);   // battle.js's bamboo clump
+const GROVE = battle.grove.children.map(({position:p}) => [p.x,p.z,1]);
+for (const [x,z,r] of GROVE) VIL.circles.push([x+BO.x,z+BO.z,r]);
 let foes = [], kills = 0, farX = -26, hp = HP;   // farX: the furthest he has ridden; the grass burns behind it
 const flicker = () => .8 + .2 * Math.sin(clock * 37) * Math.sin(clock * 23);
 // Use the same footprint for damage and ground sparks. Record contacts before knockback.
@@ -829,13 +917,14 @@ async function homecoming() {
   play = null; attack = null; scripted = true; $('hud').style.display = 'none'; hint(''); keysLine(''); document.exitPointerLock();
   await fade(1, 800);
   toWorld(); foes.forEach(f => { if (f.alive) f.fled = true; }); battle.setX(66);
-  homeRider = new THREE.Vector3(-50, PY, 1007);   // outside the gate (x -60)
-  Object.assign(HA.mom, { on: true, x: -61, z: 1006.4, frame: 'idle', face: [-50, 1007] });
-  const ring = [[-56, 1002], [-55, 1011.5], [-58, 1000.5], [-57.5, 1013], [-59, 1003.5], [-58.5, 1010.5], [-60.5, 1001.5], [-60, 1012]];
-  HA.folk.forEach((f, i) => Object.assign(f, { on: true, x: ring[i][0], z: ring[i][1], frame: 'cheer', face: [-50, 1007] }));
-  stage.cam = [wy(-47, 1020, 4.5), wy(-55, 1007, 2.2), 38]; stage.subj = () => wy(HA.mom.x, HA.mom.z, 1);
+  const {x,z} = GATE;
+  homeRider = GATE.clone(); homeRider.z -= 4;
+  Object.assign(HA.mom, { on: true, x, z: z+4, frame: 'idle', face: [x,z-4] });
+  const ring = [[-4,1],[4,1],[-6,2],[6,2],[-3,3],[3,3],[-5,3],[5,3]];
+  HA.folk.forEach((f,i) => Object.assign(f, { on:true, x:x+ring[i][0], z:z+ring[i][1], frame:'cheer', face:[x,z-4] }));
+  stage.cam = [wy(x-12,z-8,5), wy(x,z,2.2), 38]; stage.subj = () => wy(HA.mom.x, HA.mom.z, 1);
   play = drawWorldStage; playMix(SHOTS[3].a, SHOTS[5].a, true); fade(0, 800);
-  await walkTo(HA.mom, -54.5, 1007, 1.6);
+  await walkTo(HA.mom, x, z-1.5, 1.6);
   HA.mom.frame = 'reach';
   await line('MOTHER', 'Gióng! My son, you came home!');
   await line('OLD PHÚC', 'The invaders are running for the river! Phù Đổng is saved!');
@@ -990,19 +1079,23 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
     toWorld();
     followY = undefined; clearance = 0; lift = 0;
     const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
+    if (!from && (out || home)) p.z -= 4;   // clear the gate roof in the chase view
     p.y = hGround(p.x, p.z);
     if (out) { foes = freshFoes(); kills = 0; farX = -26; }
     else if (!foes.length) { foes = freshFoes().map(f => ({ ...f, fled: true })); farX = 66; }   // straight here (debug): the battle is already won
     battle.setX(farX);
-    const o = { speed: 13, solids: [[PINE.x, PINE.z, 1.6], [STATUE.x, STATUE.z, 4], ...summit.solids, ...VIL.circles, ...GROVE.map(([x, z, r]) => [x + BO.x, z + BO.z, r])], boxes: VIL.boxes, r: 1, bounds: [-1500, 1500, -1500, 1500], flip: false };
-    let walk = 0, steep = -9, top = false, view = -9, wi = atTop ? WAY.length : 0;
-    if (!from) { yaw = out ? -Math.PI / 2 : Math.atan2(p.x, p.z); pitch = .35; lift = 0; clock = 0; }
+    const o = { speed: 13, solids: [[PINE.x, PINE.z, 1.6], [STATUE.x, STATUE.z, 4], ...summit.solids, ...VIL.circles], boxes: VIL.boxes, r: 1, bounds: [-1500, 1500, -1500, 1500], flip: false };
+    let lookBack = 0, lookDown = 0;
+    let walk = 0, steep = -9, top = false, viewing = false, ready = false, panorama = 0, wi = atTop ? WAY.length : 0;
+    if (!from) { yaw = out || home ? 0 : Math.atan2(p.x, p.z); pitch = out || home ? .48 : .35; lift = 0; clock = 0; }
     const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null; let busy = false;
     if (!out) windOn();
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
     if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
     play = dt => {
-      const ox = p.x, oz = p.z, viewing = clock - view < 5;
+      const ox = p.x, oz = p.z;
+      if (viewing && !keysDown()) ready = true;
+      if (viewing && ready && keysDown()) viewing = false;
       let moving = !viewing && !busy && walker(p, o, dt);
       if (moving) {   // the ground decides: too steep a rise and he stops
         if (hAt(p.x, p.z) - hAt(ox, oz) > Math.hypot(p.x - ox, p.z - oz) * CLIMB) { p.x = ox; p.z = oz; moving = false; steep = clock; } else p.y = hGround(p.x, p.z);   // steepness by the smooth slope: the ledges are ridden over
@@ -1010,7 +1103,20 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
       if (moving) walk += dt;
       let r = Math.hypot(p.x, p.z);
       if (r > 1450) { p.x *= 1450 / r; p.z *= 1450 / r; r = 1450; p.y = hGround(p.x, p.z); }   // the plain goes on, but not for ever
-      if (!top && r < 7) { top = true; view = clock; }   // at the top: look back over the land he came from
+      if (!top && r < 7) {
+        top = viewing = true;
+        const back = Math.atan2(p.x-MID.x, p.z-MID.z);
+        lookBack = Math.atan2(Math.sin(back-yaw), Math.cos(back-yaw));
+        lookDown = .16-pitch;
+      }
+      if (viewing && (Math.abs(turn) + Math.abs(tilt) > .0001)) lookBack = lookDown = 0;
+      if (viewing) {
+        const k = 1-Math.exp(-3*dt);
+        yaw += lookBack*k; pitch = THREE.MathUtils.clamp(pitch+lookDown*k,-.6,1.1);
+        lookBack *= 1-k; lookDown *= 1-k;
+      }
+      panorama += ((viewing ? 1 : 0)-panorama) * (1-Math.exp(-4*dt));
+      if (panorama < .001 && !viewing) panorama = 0;
       if (out) {
         const lx = p.x - BO.x, lz = p.z - BO.z;
         if (lx > -28 && Math.abs(lz) < 16) { play = null; return battleAct(0, new THREE.Vector3(lx, 0, lz)); }   // into the battle, no cut
@@ -1024,16 +1130,21 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
           if (d < 26 && !seen.has(gi) && (!flock || clock - flock.t > 3)) { seen.add(gi); flock = { x: gx, y: hGround(gx, gz), z: gz, t: clock, dx: (gx - p.x) / (d || 1), dz: (gz - p.z) / (d || 1) }; break; }
         }
       }
+      // Follow the dike around the bamboo ring before joining the road north.
+      if ((home || out) && p.z > origin.z-9 && Math.abs(p.x-origin.x)<45) {
+        const side = PRINT.x >= 0 ? 1 : -1;
+        to.set(origin.x+side*7, PY, p.z > origin.z+12 ? origin.z+10 : origin.z-18);
+      }
       birds.userData.update(clock);
       if (wind) { const lv = 1 - p.y / PY, gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
-      hint(out ? 'Ride out to meet the invaders' : viewing ? 'Phù Đổng and the battlefield, far below' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'One morning, Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
+      hint(out ? 'Ride out to meet the invaders' : viewing ? 'Mouse to look around · E or WASD to resume riding' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'One morning, Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
       const close = !out && !viewing && p.distanceTo(PINE) < 4.5;
       const li = close || out ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
       const atStatue = statue && !out && !busy && Math.hypot(p.x - STATUE.x, p.z - STATUE.z) < 16;
       if (reading != null && reading !== li) { reading = null; say(null); }
       $('talk').textContent = close ? 'E — hang up your armour' : atStatue ? 'E — look at the statue' : li >= 0 && reading == null ? `E — ${STONES[li].verb}` : '';
       attack = li === 1 ? k => { if (k === 'fire') { say({ name: STONES[1].name, lines: ['You paid your respects. The stone seems pleased.'] }, 0); reading = 1; } } : null;   // the gravestone: F
-      interact = close ? () => {
+      interact = viewing ? () => { viewing = false; } : close ? () => {
         interact = null; play = null; attack = null; $('talk').textContent = ''; hint('');
         toCut(bar(30) - .1, DUR, templeScene);   // the film: the armour on the pine, he rises as a light; then the temple
       } : atStatue ? async () => {
@@ -1046,21 +1157,12 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
         chase(p, 17, 4, p.y, [], dt, hGround);
         summit.scene.fog.density = .0012;
-        if (viewing) {
-          // Orbit around the rider on the shortest arc, then return to the player's view.
-          const elapsed = clock - view, smooth = THREE.MathUtils.smoothstep;
-          const orbit = smooth(elapsed, 0, 1.6) * (1 - smooth(elapsed, 3.4, 5));
-          const zoom = smooth(elapsed, 1, 2.6) * (1 - smooth(elapsed, 3, 4));
-          const delta = Math.atan2(-p.x, -15-p.z) - yaw;
-          const angle = yaw + orbit * Math.atan2(Math.sin(delta), Math.cos(delta));
-          const radius = THREE.MathUtils.lerp(Math.hypot(camera.position.x-p.x,camera.position.z-p.z), 15, orbit);
-          camera.position.set(p.x + Math.sin(angle)*radius, THREE.MathUtils.lerp(camera.position.y,p.y+9,orbit)+12*zoom, p.z + Math.cos(angle)*radius);
-          camera.fov = 40 - 18*zoom; camera.updateProjectionMatrix();
-          const target = new THREE.Vector3(p.x, p.y+4, p.z);
-          const distant = MID.clone().sub(camera.position).setLength(17).add(camera.position);
-          camera.lookAt(target.lerp(distant, zoom));
-          camera.rotateX(Math.max(0, LOW-pitch)*(1-orbit));
-          summit.scene.fog.density -= .0007*zoom;
+        if (panorama) {
+          // Raise the viewpoint while leaving yaw and pitch entirely under mouse control.
+          camera.position.y += 16*panorama;
+          camera.fov = 40 - 10*panorama;
+          camera.far = 2000; camera.updateProjectionMatrix();
+          summit.scene.fog.density -= .00085*panorama;
         }
         worldLight();
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
@@ -1068,7 +1170,9 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
         battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
         drawFoes();
         if (!close && !viewing) drawGuide(summit.scene, p, to, hGround, 1.6, clock, 4.5); else guide.visible = false;
-        const subj = new THREE.Vector3(p.x, p.y + 3, p.z).lerp(MID, (40-camera.fov)/18); post.dof.focus = camera.position.distanceTo(subj);
+        const subj = new THREE.Vector3(p.x, p.y + 3, p.z);
+        if (panorama) subj.lerp(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(1000).add(camera.position), panorama);
+        post.dof.focus = camera.position.distanceTo(subj);
         return { subj };
       }, true);
     };
@@ -1081,7 +1185,7 @@ const ALL_BLOCKERS = () => [...HUT_BLOCK, ...WALL_BLOCK].flatMap(b => b.objs);
 async function toCut(a, b, next, before) {
   await fade(1, 500); guide.visible = false; ov.clearRect(0, 0, W, H); interact = null; say(null); $('talk').textContent = '';
   fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); toFilm(); windOff(); before?.();
-  attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none'; hidePrint(a < SHOTS[1].a);   // the opening cutscene stays at the hidden print
+  attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none';
   cut = { a, b, t0: AC.currentTime, skip: false }; playMix(a, b); keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
   fade(0, 500);
   cut.done = async () => { cut = null; stopMix(); await fade(1, 500); ov.clearRect(0, 0, W, H); keysLine(''); $('keys').style.textAlign = ''; clock = 0; next(); fade(0, 700); };
@@ -1091,7 +1195,7 @@ async function theEnd() { hint(''); stopMix(1); $('end').style.display = 'flex';
 function menu() {
   play = null; interact = null; attack = null; $('hud').style.display = 'none'; document.exitPointerLock(); $('end').style.display = 'none'; $('menu').style.display = 'flex'; hint(''); keysLine(''); fade(0, 800);
   const Wm = field.W;
-  hidePrint(true);
+  placePrint(new THREE.Vector3(START[0],0,START[1]));
   play = () => frame(field, clock, SHOTS[0], () => {
     guide.visible = false;
     Wm.root.position.set(START[0], 0, START[1]); Wm.frame(Math.floor(clock * 1.2) % 2 ? 'idle' : 'idle1');
@@ -1180,4 +1284,4 @@ menu(); requestAnimationFrame(loop);
   } else if (q.has('debug')) debug(true);
 }
 // for automated checks: jump to a state
-window.GAME = { AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; turn = tilt = 0; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
+window.GAME = { AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; turn = tilt = 0; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get footprint() { return PRINT.clone(); }, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };

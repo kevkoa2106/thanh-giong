@@ -1,14 +1,14 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797402964';
-import { climate, outerHeight, plantRegions } from './biomes.js?v=1797402964';
-import { bannerTex } from './battle.js?v=1797402964';
-import { mesh, ridge } from './kit.js?v=1797402964';
-import { sky, stars, particles } from './fx.js?v=1797402964';
-import { makeChar } from './chars.js?v=1797402964';
-import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797402964';
-import { T, SHOTS } from './story.js?v=1797402964';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797402964';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797404404';
+import { climate, outerHeight, plantRegions } from './biomes.js?v=1797404404';
+import { bannerTex } from './battle.js?v=1797404404';
+import { mesh, ridge } from './kit.js?v=1797404404';
+import { sky, stars, particles } from './fx.js?v=1797404404';
+import { makeChar } from './chars.js?v=1797404404';
+import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797404404';
+import { T, SHOTS } from './story.js?v=1797404404';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797404404';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -118,7 +118,7 @@ function terrainMat() {
   m.onBeforeCompile = sh => {
     sh.uniforms.rockMap = { value: rT };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec4 region; attribute vec4 zone;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nregion = zone; vWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nregion = zone; vWP = transformed;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying vec3 vWP; varying vec4 region;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= floor(vColor * 6. + .5) / 6.;')
       .replace('#include <map_fragment>', `
@@ -144,6 +144,7 @@ export function buildSummit() {
   const SK = sky({ top: '#2a2c68', mid: '#b05a78', hor: '#ffb07a', moonDir: new THREE.Vector3(-1, .03, -.4), moonCol: '#ffd8a8', moonI: .8 }); scene.add(SK.mesh);
   const ST = stars(700, 9); scene.add(ST);
   const L = rig(scene, { keyCol: '#ffa070', keyI: 2.0, keyPos: [-40, 10, 20], hemiTop: '#8a7ab8', hemiBot: '#3a2430', hemiI: 1.1, shadowBox: 25, fillCol: '#ffd8c0', fillI: 2.2 });
+  const firstLand = scene.children.length;
   // the mountain (hAt): grass on the gentle slopes, rock where it is steep; pines scattered on the grass
   const g = new THREE.PlaneGeometry(1, 1, SIDE - 1, SIDE - 1);
   const grid = g.attributes.position;
@@ -255,6 +256,9 @@ export function buildSummit() {
     g.position.set(x, y, z); if (i < 2) g.rotation.y = -b; scene.add(g); solids.push([x, z, 1.8]); landmarks.push(g); clutter.push(g);   // the banner is a billboard: it turns itself
   });
   scene.add(tree('pine', -3.4, -2.2, 1.5, 5));
+  const landscape = new THREE.Group();
+  landscape.name = 'Sóc Sơn';
+  landscape.add(...scene.children.slice(firstLand)); scene.add(landscape);
   const arm = makeChar('armour', { blob: false }); arm.root.scale.setScalar(3); scene.add(arm.root); arm.frame('hung');
   const rider = makeChar('rider', { track: 1 }); scene.add(rider.root);
   const S = 3, shot = SHOTS.find(s => s.id === 'summit');
@@ -288,5 +292,5 @@ export function buildSummit() {
     post.bloom.strength = .6 + k * .2; post.bloom.threshold = .8; renderer.toneMappingExposure = 1.3;
     return { subj };
   }
-  return { scene, update, rider, S, solids, L, groves, landmarks, setPlay };   // used by the game
+  return { scene, landscape, update, rider, S, solids, L, groves, landmarks, setPlay };   // used by the game
 }

@@ -1,7 +1,7 @@
 // Scene-building pieces: world-space UVs, pixel materials, houses, crates, barrels, flames, windows, lamp posts, distant hill silhouettes
 import * as THREE from 'three';
-import { PX, PPM, ramp, hex, h2, fbm, texOf, woodPlanks, plaster, shingles, billboard, glow, mulberry } from './px.js?v=1797402964';
-import { flick } from './fx.js?v=1797402964';
+import { PX, PPM, ramp, hex, h2, fbm, texOf, woodPlanks, plaster, shingles, billboard, glow, mulberry } from './px.js?v=1797404404';
+import { flick } from './fx.js?v=1797404404';
 
 // Planar-projected UVs by normal (metres / tile): keeps pixel density the same on any geometry
 export function worldUV(geo, tile, o = {}) {

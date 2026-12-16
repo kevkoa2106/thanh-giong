@@ -1,8 +1,8 @@
 // Shared set pieces for Thánh Gióng: Vietnamese village materials, huts, bamboo, trees, paddy, footprint, ponds, mist, lights
 import * as THREE from 'three';
-import { PX, ramp, hex, h2, fbm, texOf, shingles, plaster, ground, billboard, glow, mulberry } from './px.js?v=1797402964';
-import { mat, mesh, box } from './kit.js?v=1797402964';
-import { particles } from './fx.js?v=1797402964';
+import { PX, ramp, hex, h2, fbm, texOf, shingles, plaster, ground, billboard, glow, mulberry } from './px.js?v=1797404404';
+import { mat, mesh, box } from './kit.js?v=1797404404';
+import { particles } from './fx.js?v=1797404404';
 
 export const K = 1280 / 1920;   // DOF numbers in the style guide are for 1080p; scale them for 720p
 
@@ -83,7 +83,7 @@ export function tree(kind, x, z, s = 1, seed = 1) {
 }
 export function bamboo(x, z, s = 1, gold = false, seed = 1) { const b = billboard(bambooTex(gold, seed % 5), 40 / 24 * s, 150 / 24 * s, { shadow: true }); b.position.set(x, 0, z); b.userData.face = 1; return b; }
 const _w = new THREE.Vector3(), wp = o => o.parent && !o.parent.isScene ? o.getWorldPosition(_w) : o.position;   // inside a moved group (the game's world)
-export function faceAll(scene, cam) { scene.traverse(o => { if (o.userData.face) { const w = wp(o); o.rotation.y = Math.atan2(cam.position.x - w.x, cam.position.z - w.z); } }); }
+export function faceAll(scene, cam, rotation = 0) { scene.traverse(o => { if (o.userData.face) { const w = wp(o); o.rotation.y = Math.atan2(cam.position.x - w.x, cam.position.z - w.z) - rotation; } }); }
 
 // —— paddy: shallow water between rows of rice tufts (4 m tile) ——
 export function paddyMat(o = {}) {
