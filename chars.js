@@ -1,6 +1,6 @@
 // Pixel characters for Thánh Gióng: drawn pixel by pixel (3/4 side view facing right), one frame per pose → atlas → lit billboard
 import * as THREE from 'three';
-import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797419767';
+import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797420197';
 
 export const SPX = 1 / 30;   // character pixel → metres
 const R = (cols) => ramp(cols, .22);
@@ -205,8 +205,29 @@ function boyDown(P, E, p, FW, FH) {
   person(P, E, { k, top: C.pants, bare: 1, hat: 'knot', sleeve: false, dx: -3 }, { arm: p.arm, mouth: p.mouth, blink: p.blink, noLegs: 1 }, FW, FH + 10);
 }
 
+// Dismounted Gióng, with a brass-banded rocket tank in the flight frames.
+function pilot(P, E, pose, w, h) {
+  const flying = pose.jet != null;
+  person(P, E, { top: C.steel, legs: C.steel, hat: 'heroHelm', sash: 1, cape: !flying, belt: C.gold, k: 1.15 },
+    flying ? { arm: 'fwd', step: 3, hem: pose.jet } : {}, w, h);
+  if (!flying) return;
+  const tank = (x, y) => C.iron(.95 - Math.abs(x - 28) * .18, x, y);
+  P.ellipse(29, 29, 5, 5, tank);
+  for (let x = 24; x <= 34; x++) P.rect(x, 29, 1, 16, tank(x, 29));
+  for (const y of [29, 41]) P.rect(23, y, 13, 2, C.gold(.8, 0, y));
+  P.rect(27, 33, 5, 6, C.red(.5, 0, 0));
+  E.rect(28, 34, 3, 3, hex('#ff9828'));
+  P.rect(26, 45, 7, 3, INK);
+  P.rect(24, 48, 11, 2, C.steel(.7, 0, 0));
+  for (const layer of [P, E]) {
+    layer.poly([[25,50],[34,50],[29,61 + pose.jet*4]], hex('#ff5814'));
+    layer.poly([[27,50],[32,50],[29,57 + pose.jet*2]], hex('#fff59a'));
+  }
+}
+
 // —— Iron horse (and rider). Frame 76×68, horse faces right ——
 function horse(P, E, p, FW, FH) {
+  if (p.onFoot) return pilot(P, E, p, FW, FH);
   const gy = FH - 2, ph = p.g ?? -1;
   const bx = 32, by = gy - 23 - (p.rear ? 4 : 0) - (ph === 1 || ph === 3 ? 1 : 0);
   const I = C.iron;
@@ -318,6 +339,7 @@ const KINDS = {
     frames: { stand: { arm: 'staff' }, stand1: { arm: 'staff', bob: 1 }, stretch: { arm: 'up2' }, raise: { arm: 'raise', hem: 1 } } },
   rider: { FW: 80, FH: 70, custom: horse,
     frames: {
+      landed: { onFoot: true }, jet0: { onFoot: true, jet: 0 }, jet1: { onFoot: true, jet: 1 },
       stand: { w: 'staff' }, standUp: { w: 'staffUp' },
       ...Object.fromEntries([0, 1, 2, 3].map(g => ['run' + g, { g, w: 'staff' }])),
       ...Object.fromEntries([0, 1, 2, 3].map(g => ['gs' + g, { g, w: 'staff', fire: g % 2 === 0 }])),

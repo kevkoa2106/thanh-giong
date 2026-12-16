@@ -1,25 +1,25 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797419767';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797419767';
-import { drawPonds } from './ponds.js?v=1797419767';
-import { PLAN } from './villageplan.js?v=1797419767';
-import { buildField } from './field.js?v=1797419767';
-import { buildHouse } from './house.js?v=1797419767';
-import { buildVillage } from './village.js?v=1797419767';
-import { buildBattle } from './battle.js?v=1797419767';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797419767';
-import { animals } from './farm.js?v=1797419767';
-import { buildHamlet } from './hamlet.js?v=1797419767';
-import { particles } from './fx.js?v=1797419767';
-import { drawOverlay, overlayReady } from './ui.js?v=1797419767';
-import { K, faceAll, bamboo } from './common.js?v=1797419767';
-import { glow } from './px.js?v=1797419767';
-import { loadFighter } from './fighter.js?v=1797419767';
-import { buildTemple } from './temple.js?v=1797419767';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797419767';
-import { makeChar, SPX } from './chars.js?v=1797419767';
+import { makePost } from './post_ts.js?v=1797420197';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797420197';
+import { drawPonds } from './ponds.js?v=1797420197';
+import { PLAN } from './villageplan.js?v=1797420197';
+import { buildField } from './field.js?v=1797420197';
+import { buildHouse } from './house.js?v=1797420197';
+import { buildVillage } from './village.js?v=1797420197';
+import { buildBattle } from './battle.js?v=1797420197';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797420197';
+import { animals } from './farm.js?v=1797420197';
+import { buildHamlet } from './hamlet.js?v=1797420197';
+import { particles } from './fx.js?v=1797420197';
+import { drawOverlay, overlayReady } from './ui.js?v=1797420197';
+import { K, faceAll, bamboo } from './common.js?v=1797420197';
+import { glow } from './px.js?v=1797420197';
+import { loadFighter } from './fighter.js?v=1797420197';
+import { buildTemple } from './temple.js?v=1797420197';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797420197';
+import { makeChar, SPX } from './chars.js?v=1797420197';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -59,7 +59,8 @@ function frame(S, t, shot, after, distBlur = false) {
   if (S !== WORLD) summit.setMorning(false);
   placeLandscape(S);
   if (S === field) for (const b of THICKET) b.material = shot.id === 'fieldEnd' ? b.userData.gold : b.userData.green;
-  jet.visible = false;
+  jet.visible = exhaust.visible = false;
+  battle.rider.blob.position.y = .02;
   post.dof.scene = S.scene; camera.far = after && !cut ? DIST[dist].far : 2000;   // every camera path below updates the projection
   V.fade.value = 1; post.bloom.strength = .55; post.bloom.radius = .75; post.bloom.threshold = .85; renderer.toneMappingExposure = 1.15;
   V.warm.value = .1; V.sat.value = 1.05; V.amt.value = .62; V.contrast.value = .2;
@@ -137,7 +138,10 @@ addEventListener('keydown', e => {
   if (advance && OK_KEYS.includes(e.code)) return advance();
   if (e.code === 'KeyE') interact?.();
   if (e.code === 'KeyF') attack?.('fire');
-  if (e.code === 'Space' || e.code === 'KeyJ') attack?.('swing');
+  if (e.code === 'Space' || e.code === 'KeyJ') {
+    if (play?.rideKey) play.rideKey(e.code);
+    else attack?.('swing');
+  }
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -1112,6 +1116,19 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
 }
 const keysDown = () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys[k]);
 const PINE = new THREE.Vector3(-3.4, 0, -2.2), CLIMB = 1.25;   // CLIMB: the steepest rise per unit he can ride up (cliffs are ~7)
+// The nozzle sits 11 pixels left of centre. Parenting to the sprite mirrors the plume too.
+const exhaust = particles(42, (i, t, o) => {
+  const age = (i / 42 + t * 1.65) % 1;
+  o.x = (-11 - 13*age + Math.sin(i*73)*(1 + 6*age))*SPX;
+  o.y = (11 - 32*age)*SPX;
+  o.z = -.02;
+  o.s = .38 + age*.85;
+  o.a = Math.min(1, t*1.65 >= age ? (1-age)*1.3 : 0);
+  o.r = .7; o.g = .74; o.b = .8;
+}, { blend: THREE.NormalBlending });
+battle.rider.mesh.add(exhaust);
+const landing = new THREE.Vector3(3, 0, 4);
+landing.y = hGround(landing.x, landing.z);
 const rideOut = () => summitAct(false, null, true);
 function summitAct(atTop = false, from = null, out = false, home = false, back = false) {   // from: where he is (no fade); out: ride out to battle; home: set off from the village; back: ride home from the won battle
   attack = null; $('hud').style.display = 'none'; $('hurt').style.opacity = 0;
@@ -1119,7 +1136,7 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
   const go = () => {
     toWorld(!ride);
     followY = undefined; clearance = 0; lift = 0;
-    const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
+    const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? landing.clone() : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     if (!from && (out || home)) p.z -= 4;   // clear the gate roof in the chase view
     p.y = hGround(p.x, p.z);
     if (out) { foes = freshFoes(); kills = 0; farX = -26; }
@@ -1127,25 +1144,47 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
     battle.setX(farX);
     const o = { speed: 13, solids: [[PINE.x, PINE.z, 1.6], [STATUE.x, STATUE.z, 4], ...summit.solids, ...VIL.circles], boxes: VIL.boxes, r: 1, bounds: [-1500, 1500, -1500, 1500], flip: false };
     let lookBack = 0, lookDown = 0;
+    let velocity = null, presses = 0, flight = null, landed = false, footView = 0;
     let walk = 0, steep = -9, top = false, viewing = false, ready = false, panorama = 0, wi = atTop ? WAY.length : 0;
     if (!from) { yaw = out || home ? 0 : Math.atan2(p.x, p.z); pitch = out || home ? .48 : .35; lift = 0; clock = 0; }
     if (back) { yaw = Math.atan2(p.x - GATE.x, p.z - (GATE.z - 4)); pitch = .32; }   // face the village gate (forward is −sin yaw, −cos yaw)
     const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null; let busy = false;
     if (!ride) windOn();
-    keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
+    const controls = 'WASD ride · mouse look (click) · Space jump · Shift gallop · P settings';
+    keysLine(controls);
     if (back) playMix(SHOTS[3].a, SHOTS[5].a, true); else if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
     play = dt => {
       const ox = p.x, oz = p.z;
       if (viewing && !keysDown()) ready = true;
       if (viewing && ready && keysDown()) viewing = false;
-      let moving = !viewing && !busy && walker(p, o, dt);
-      if (moving) {   // the ground decides: too steep a rise and he stops
-        if (hAt(p.x, p.z) - hAt(ox, oz) > Math.hypot(p.x - ox, p.z - oz) * CLIMB) { p.x = ox; p.z = oz; moving = false; steep = clock; } else p.y = hGround(p.x, p.z);   // steepness by the smooth slope: the ledges are ridden over
+      if (!viewing) landed = false;
+      const moving = !flight && !viewing && !busy && walker(p, o, dt);
+      if (flight) {
+        const u = Math.min(1, (clock - flight.start) / 4);
+        const ease = THREE.MathUtils.smoothstep;
+        const turnStep = ease(u, 0, .16);
+        yaw += flight.yaw * (turnStep - flight.turn);
+        pitch = THREE.MathUtils.clamp(pitch + flight.pitch * (turnStep - flight.turn), -.6, 1.1);
+        flight.turn = turnStep;
+        p.lerpVectors(flight.from, landing, ease(u, .14, .91));
+        p.y = THREE.MathUtils.lerp(flight.from.y, 35, ease(u, 0, .45))
+          + (landing.y - 35)*ease(u, .75, 1);
+        if (u === 1) { flight = null; landed = true; keysLine(controls); }
+      } else {
+        const radius = Math.hypot(p.x, p.z);
+        if (radius > 1450) { p.x *= 1450/radius; p.z *= 1450/radius; }
+        // Ballistic jump in world space. A cliff still blocks a horse below its lip.
+        if (velocity !== null) { p.y += (velocity - 16*dt)*dt; velocity -= 32*dt; }
+        if (moving && hGround(p.x,p.z) > p.y && hAt(p.x,p.z)-hAt(ox,oz) > Math.hypot(p.x-ox,p.z-oz)*CLIMB) {
+          p.x = ox; p.z = oz; steep = clock;
+        }
+        const ground = hGround(p.x,p.z);
+        if (velocity === null || p.y <= ground) { p.y = ground; velocity = null; }
+        if (moving) walk += dt;
       }
-      if (moving) walk += dt;
-      let r = Math.hypot(p.x, p.z);
-      if (r > 1450) { p.x *= 1450 / r; p.z *= 1450 / r; r = 1450; p.y = hGround(p.x, p.z); }   // the plain goes on, but not for ever
-      if (!top && r < 7) {
+      const r = Math.hypot(p.x, p.z);
+      const airborne = !!flight || velocity !== null;
+      if (!top && !airborne && r < 7) {
         top = viewing = true;
         const back = Math.atan2(p.x-MID.x, p.z-MID.z);
         lookBack = Math.atan2(Math.sin(back-yaw), Math.cos(back-yaw));
@@ -1161,11 +1200,11 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
       if (panorama < .001 && !viewing) panorama = 0;
       if (out) {
         const lx = p.x - BO.x, lz = p.z - BO.z;
-        if (lx > -28 && Math.abs(lz) < 16) { play = null; return battleAct(0, new THREE.Vector3(lx, 0, lz)); }   // into the battle, no cut
+        if (!airborne && lx > -28 && Math.abs(lz) < 16) { play = null; return battleAct(0, new THREE.Vector3(lx, 0, lz)); }   // into the battle, no cut
         to.set(BO.x - 24, 0, BO.z);
       } else if (back) {
         moveFoes(dt, null, true);
-        if (Math.hypot(p.x - GATE.x, p.z - (GATE.z - 4)) < 12) { play = null; return homecoming(); }   // at the gate: the village comes out
+        if (!airborne && Math.hypot(p.x - GATE.x, p.z - (GATE.z - 4)) < 12) { play = null; return homecoming(); }   // at the gate: the village comes out
         to.set(GATE.x, 0, GATE.z - 4);
       } else {
         moveFoes(dt, null, true);
@@ -1183,10 +1222,10 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
       }
       birds.userData.update(clock);
       if (wind) { const lv = 1 - p.y / PY, gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
-      hint(out ? 'Ride out to meet the invaders' : back ? 'Ride home to Phù Đổng' : viewing ? 'Mouse to look around · E or WASD to resume riding' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
-      const close = !ride && !viewing && p.distanceTo(PINE) < 4.5;
-      const li = close || ride ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
-      const atStatue = statue && !ride && !busy && Math.hypot(p.x - STATUE.x, p.z - STATUE.z) < 16;
+      hint(flight ? 'Jetpack unlocked! Flying to Sóc Sơn' : out ? 'Ride out to meet the invaders' : back ? 'Ride home to Phù Đổng' : viewing ? 'Mouse to look around · E or WASD to resume riding' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
+      const close = !airborne && !ride && !viewing && p.distanceTo(PINE) < 4.5;
+      const li = airborne || close || ride ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
+      const atStatue = !airborne && statue && !ride && !busy && Math.hypot(p.x - STATUE.x, p.z - STATUE.z) < 16;
       if (reading != null && reading !== li) { reading = null; say(null); }
       $('talk').textContent = close ? 'E — hang up your armour' : atStatue ? 'E — look at the statue' : li >= 0 && reading == null ? `E — ${STONES[li].verb}` : '';
       attack = li === 1 ? k => { if (k === 'fire') { say({ name: STONES[1].name, lines: ['You paid your respects. The stone seems pleased.'] }, 0); reading = 1; } } : null;   // the gravestone: F
@@ -1201,11 +1240,14 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
       } : li >= 0 ? () => { if (reading == null) { reading = li; say(STONES[li], 0); } else { reading = null; say(null); } } : null;
       WORLD.riderPosition = p;
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
-        chase(p, 17, 4, p.y, [], dt, hGround);
+        footView += ((landed ? 1 : 0) - footView) * (1 - Math.exp(-4*dt));
+        chase(p, 17 + 14*footView, 4 + 2*footView, p.y, [], dt, hGround);
         summit.scene.fog.density = .0012;
         if (panorama) {
           // Raise the viewpoint while leaving yaw and pitch entirely under mouse control.
-          camera.position.y += 16*panorama;
+          // Keep the dismounted hero at the left of the vista after jetpack touchdown.
+          camera.position.y += 16*Math.max(0, panorama-footView);
+          camera.translateX(4*footView);
           camera.fov = 40 - 10*panorama;
           camera.far = 2000; camera.updateProjectionMatrix();
           summit.scene.fog.density -= .00085*panorama;
@@ -1217,15 +1259,32 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
           summit.scene.fog.density *= .78;
         }
         const R = battle.rider; R.root.position.copy(p).sub(BO); R.root.scale.setScalar(battle.S);
-        R.frame(moving ? (out ? 'run' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0'); R.face(camera, o.flip);
+        if (flight) {
+          R.frame('jet' + (Math.floor(clock*12) % 2));
+          exhaust.visible = true; exhaust.userData.update(clock - flight.start);
+        } else if (landed) R.frame('landed');
+        else if (airborne) R.frame(out ? 'run3' : 'gb3');
+        else R.frame(moving ? (out ? 'run' : 'gb') + (Math.floor(walk * 9) % 4) : out ? 'stand' : 'gb0');
+        R.face(camera, o.flip);
+        R.blob.position.y += (hGround(p.x,p.z) - p.y) / battle.S;
         battle.breath.intensity = 0; battle.bHalo.material.opacity = 0;
         drawFoes();
-        if (!close && !viewing) drawGuide(summit.scene, p, to, hGround, 1.6, clock, 4.5); else guide.visible = false;
+        if (!flight && !close && !viewing) drawGuide(summit.scene, p, to, hGround, 1.6, clock, 4.5); else guide.visible = false;
         const subj = new THREE.Vector3(p.x, p.y + 3, p.z);
         if (panorama) subj.lerp(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(1000).add(camera.position), panorama);
         post.dof.focus = camera.position.distanceTo(subj);
         return { subj };
       }, true);
+    };
+    play.rideKey = code => {
+      if (busy || viewing || flight || reading != null) return;
+      if (code === 'Space' && velocity === null) velocity = 34;
+      if (code === 'KeyJ' && !ride && !top && ++presses === 10) {
+        const delta = Math.atan2(p.x - landing.x, p.z - landing.z) - yaw;
+        flight = { from: p.clone(), start: clock, yaw: Math.atan2(Math.sin(delta), Math.cos(delta)), pitch: .32-pitch, turn: 0 };
+        velocity = null; interact = attack = null;
+        turn = tilt = 0; o.flip = false; keysLine('');
+      }
     };
   };
   if (from) go(); else fade(1, 600).then(() => { go(); fade(0, 800); });
