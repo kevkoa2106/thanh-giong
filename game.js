@@ -1,24 +1,25 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797414730';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797414730';
-import { drawPonds } from './ponds.js?v=1797414730';
-import { PLAN } from './villageplan.js?v=1797414730';
-import { buildField } from './field.js?v=1797414730';
-import { buildHouse } from './house.js?v=1797414730';
-import { buildVillage } from './village.js?v=1797414730';
-import { buildBattle } from './battle.js?v=1797414730';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797414730';
-import { animals } from './farm.js?v=1797414730';
-import { buildHamlet } from './hamlet.js?v=1797414730';
-import { particles } from './fx.js?v=1797414730';
-import { drawOverlay, overlayReady } from './ui.js?v=1797414730';
-import { K, faceAll, bamboo } from './common.js?v=1797414730';
-import { glow } from './px.js?v=1797414730';
-import { loadFighter } from './fighter.js?v=1797414730';
-import { buildTemple } from './temple.js?v=1797414730';
-import { makeChar, SPX } from './chars.js?v=1797414730';
+import { makePost } from './post_ts.js?v=1797417991';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797417991';
+import { drawPonds } from './ponds.js?v=1797417991';
+import { PLAN } from './villageplan.js?v=1797417991';
+import { buildField } from './field.js?v=1797417991';
+import { buildHouse } from './house.js?v=1797417991';
+import { buildVillage } from './village.js?v=1797417991';
+import { buildBattle } from './battle.js?v=1797417991';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797417991';
+import { animals } from './farm.js?v=1797417991';
+import { buildHamlet } from './hamlet.js?v=1797417991';
+import { particles } from './fx.js?v=1797417991';
+import { drawOverlay, overlayReady } from './ui.js?v=1797417991';
+import { K, faceAll, bamboo } from './common.js?v=1797417991';
+import { glow } from './px.js?v=1797417991';
+import { loadFighter } from './fighter.js?v=1797417991';
+import { buildTemple } from './temple.js?v=1797417991';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797417991';
+import { makeChar, SPX } from './chars.js?v=1797417991';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -78,7 +79,8 @@ function frame(S, t, shot, after, distBlur = false) {
   animalCamera.matrixWorld.copy(summit.landscape.matrixWorld).invert().multiply(camera.matrixWorld);
   animalCamera.position.setFromMatrixPosition(animalCamera.matrixWorld);
   updateAnimals(clock, animalCamera);
-  drawPonds(S.ponds?.[0]?.visible ? S.ponds : VIL.ponds, S.scene, camera, renderer, cut ? t : clock, S.riderPosition);
+  const ponds = S.ponds?.[0]?.visible ? S.ponds : VIL.ponds;
+  drawPonds(ponds, S.scene, camera, renderer, cut ? t : clock, S.riderPosition, ponds === VIL.ponds ? behindHill : null);   // the open world's ponds can hide behind the mountain
   post.composer.render(); fog.density = d0;
 }
 const filmFrame = t => {
@@ -676,7 +678,7 @@ async function envoyNight() {
 const PY = PLAIN, BO = new THREE.Vector3(44, PY, 1011);   // the plain's height; the battlefield's origin (he charges along +x, onto the mountain's foot)
 const villG = new THREE.Group(); villG.position.y = PY; summit.landscape.add(villG);
 const TEMPLE = new THREE.Vector3(-92, PY, 962);   // where the village builds Gióng's temple: its north edge, at the end of a lane
-const VIL = buildHamlet(villG, { exit: [-56, 1006.4], centre: [-98, 1012], temple: [TEMPLE.x, TEMPLE.z], seed: 7 });   // a village grown from a seed; its main lane leaves at the ride out's start
+const VIL = buildHamlet(villG, { exit: [-56, 1006.4], centre: [-98, 1012], temple: [TEMPLE.x, TEMPLE.z], seed: 7 }), VILMERGE = mergeStatic(villG);   // its houses, lanes and fences: a few draws instead of hundreds   // a village grown from a seed; its main lane leaves at the ride out's start
 const wildlife = new THREE.Group(), animalCamera = new THREE.Camera();
 summit.landscape.add(wildlife);
 const updateAnimals = animals(wildlife, hGround, VIL.farm);
@@ -730,10 +732,10 @@ const freshFoes = () => battle.pos.map(([x, z, r]) => ({ x, z, r, alive: true, f
 function moveFoes(dt, p, won) {   // standing invaders close in round the horse; when the battle is won they run for their camp
   for (const [i, f] of foes.entries()) {
     if (!f.alive || f.fled || f.stun > clock) { f.walking = false; continue; }
-    const tx = won ? f.x : p.x + Math.cos(i * 2.4) * 5.5, tz = won ? -30 : p.z + Math.sin(i * 2.4) * 5, dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz);
+    const tx = won ? f.x : p.x + Math.cos(i * 2.4) * 5.5, tz = won ? -50 : p.z + Math.sin(i * 2.4) * 5, dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz);
     f.walking = (won || Math.hypot(f.x - p.x, f.z - p.z) < 40) && d > .3;
-    if (f.walking) { const st = Math.min(d, (won ? 5 : 2.2) * dt); f.x += dx / d * st; f.z += dz / d * st; f.dx = dx; }
-    if (won && f.z < -24) f.fled = true;
+    if (f.walking) { const st = Math.min(d, (won ? 3.2 : 2.2) * dt); f.x += dx / d * st; f.z += dz / d * st; f.dx = dx; }
+    if (won && f.z < -44) f.fled = true;   // out past their camp
   }
 }
 function drawFoes() {
@@ -864,7 +866,7 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
     if (kills >= goal) {
       attack = null; play = null;
       if (!phase) return toCut(BAM.a, T.rip + 1.2, () => battleAct(1));   // the iron staff breaks; he tears up the bamboo
-      return homecoming();                                                // they flee; the village welcomes him home
+      return fleeScene(p);                                                // they flee; he rides home, and the village welcomes him
     }
     frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
       const pw = p.clone().add(BO);
@@ -914,6 +916,15 @@ function drawWorldStage(dt, extra) {
   ov.clearRect(0, 0, W, H);
 }
 const endCast = () => { for (const a of [HA.mom, ...HA.folk, ...TA]) { a.on = false; a.to = null; a.c.root.visible = false; } homeRider = null; battle.rider.root.visible = true; };
+async function fleeScene(p) {   // the battle won: the last invaders break and run for their camp, then he rides home himself
+  scripted = true; $('hud').style.display = 'none'; $('hurt').style.opacity = 0; hint(''); keysLine(''); document.exitPointerLock();
+  const pw = p.clone().add(BO); homeRider = pw;
+  stage.cam = [wy(pw.x + 14, pw.z + 16, 7), wy(pw.x - 2, pw.z - 14, 1), 40]; stage.subj = () => wy(pw.x - 2, pw.z - 10, 1);
+  play = dt => { moveFoes(dt, null, true); drawWorldStage(dt); };
+  await line('OLD PHÚC', 'Look! The invaders are throwing down their spears and running!');
+  await wait(1.5); say(null);
+  homeRider = null; scripted = false; summitAct(false, pw, false, false, true);
+}
 async function homecoming() {
   play = null; attack = null; scripted = true; $('hud').style.display = 'none'; hint(''); keysLine(''); document.exitPointerLock();
   await fade(1, 800);
@@ -934,7 +945,8 @@ async function homecoming() {
   await line('GIÓNG', 'I fought for all of you, and for our land. Now we can live in peace.');
   HA.mom.frame = 'look'; await wait(1.2); say(null);
   await fade(1, 900); play = null; endCast();
-  hint('Peace returned to Văn Lang. But Gióng did not stay long among men…'); await wait(3.6); hint('');
+  hint('Peace returned to Văn Lang. But Gióng did not stay long among men…'); await wait(3.6);
+  hint('Then one morning, suddenly, he heard Sóc Sơn calling him…'); await wait(3.6); hint('');
   scripted = false; summitAct(false, null, false, true);
 }
 // after he rises: the village builds his temple (temple.js) between their gate and the battlefield, in a cartoon timelapse
@@ -1083,10 +1095,11 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
 const keysDown = () => ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys[k]);
 const PINE = new THREE.Vector3(-3.4, 0, -2.2), CLIMB = 1.25;   // CLIMB: the steepest rise per unit he can ride up (cliffs are ~7)
 const rideOut = () => summitAct(false, null, true);
-function summitAct(atTop = false, from = null, out = false, home = false) {   // from: where he is (no fade); out: ride out to battle; home: set off from the village
-  attack = null; $('hud').style.display = 'none';
+function summitAct(atTop = false, from = null, out = false, home = false, back = false) {   // from: where he is (no fade); out: ride out to battle; home: set off from the village; back: ride home from the won battle
+  attack = null; $('hud').style.display = 'none'; $('hurt').style.opacity = 0;
+  const ride = out || back;   // on the plain, not the mountain: no landmarks, statue or pine
   const go = () => {
-    toWorld(!out);
+    toWorld(!ride);
     followY = undefined; clearance = 0; lift = 0;
     const p = from ? from.clone() : out || home ? GATE.clone() : atTop ? new THREE.Vector3(3, 0, 4) : new THREE.Vector3(CLIMB_START[0], 0, CLIMB_START[1]), to = new THREE.Vector3();
     if (!from && (out || home)) p.z -= 4;   // clear the gate roof in the chase view
@@ -1099,9 +1112,9 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
     let walk = 0, steep = -9, top = false, viewing = false, ready = false, panorama = 0, wi = atTop ? WAY.length : 0;
     if (!from) { yaw = out || home ? 0 : Math.atan2(p.x, p.z); pitch = out || home ? .48 : .35; lift = 0; clock = 0; }
     const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null; let busy = false;
-    if (!out) windOn();
+    if (!ride) windOn();
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
-    if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
+    if (back) playMix(SHOTS[3].a, SHOTS[5].a, true); else if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
     play = dt => {
       const ox = p.x, oz = p.z;
       if (viewing && !keysDown()) ready = true;
@@ -1131,6 +1144,10 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
         const lx = p.x - BO.x, lz = p.z - BO.z;
         if (lx > -28 && Math.abs(lz) < 16) { play = null; return battleAct(0, new THREE.Vector3(lx, 0, lz)); }   // into the battle, no cut
         to.set(BO.x - 24, 0, BO.z);
+      } else if (back) {
+        moveFoes(dt, null, true);
+        if (Math.hypot(p.x - GATE.x, p.z - (GATE.z - 4)) < 12) { play = null; return homecoming(); }   // at the gate: the village comes out
+        to.set(GATE.x, 0, GATE.z - 4);
       } else {
         moveFoes(dt, null, true);
         while (wi < WAY.length && (Math.hypot(WAY[wi].x - p.x, WAY[wi].z - p.z) < 8 || r < WAY[wi].rc - 5)) wi++;   // reached, or already above that band
@@ -1141,16 +1158,16 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
         }
       }
       // Follow the dike around the bamboo ring before joining the road north.
-      if ((home || out) && p.z > origin.z-9 && Math.abs(p.x-origin.x)<45) {
+      if ((home || ride) && p.z > origin.z-9 && Math.abs(p.x-origin.x)<45) {
         const side = PRINT.x >= 0 ? 1 : -1;
         to.set(origin.x+side*7, PY, p.z > origin.z+12 ? origin.z+10 : origin.z-18);
       }
       birds.userData.update(clock);
       if (wind) { const lv = 1 - p.y / PY, gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
-      hint(out ? 'Ride out to meet the invaders' : viewing ? 'Mouse to look around · E or WASD to resume riding' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'One morning, Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
-      const close = !out && !viewing && p.distanceTo(PINE) < 4.5;
-      const li = close || out ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
-      const atStatue = statue && !out && !busy && Math.hypot(p.x - STATUE.x, p.z - STATUE.z) < 16;
+      hint(out ? 'Ride out to meet the invaders' : back ? 'Ride home to Phù Đổng' : viewing ? 'Mouse to look around · E or WASD to resume riding' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
+      const close = !ride && !viewing && p.distanceTo(PINE) < 4.5;
+      const li = close || ride ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
+      const atStatue = statue && !ride && !busy && Math.hypot(p.x - STATUE.x, p.z - STATUE.z) < 16;
       if (reading != null && reading !== li) { reading = null; say(null); }
       $('talk').textContent = close ? 'E — hang up your armour' : atStatue ? 'E — look at the statue' : li >= 0 && reading == null ? `E — ${STONES[li].verb}` : '';
       attack = li === 1 ? k => { if (k === 'fire') { say({ name: STONES[1].name, lines: ['You paid your respects. The stone seems pleased.'] }, 0); reading = 1; } } : null;   // the gravestone: F
@@ -1175,7 +1192,7 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
           summit.scene.fog.density -= .00085*panorama;
         }
         worldLight();
-        if (!out) {
+        if (!ride) {
           renderer.toneMappingExposure = 1.16;
           V.sat.value = .96; V.warm.value = 0;
           summit.scene.fog.density *= .78;
@@ -1283,8 +1300,27 @@ function tick(dt) {
     else filmFrame(t);
   } else if (play) { updateLook(dt); play(dt); }
 }
+// performance: every set's look-alike billboards drawn in batches, and the Shift+F5 overlay
+// the open world's ponds: skip their reflection while the mountain's ground stands between the camera and every point
+// of every one of them (only the ground is counted, so a pond that shows is never skipped)
+const _pc = new THREE.Vector3();
+function behindHill(p) {
+  if (!p.geometry.boundingSphere) p.geometry.computeBoundingSphere();
+  const r = p.geometry.boundingSphere.radius * p.getWorldScale(_pc).x, c = camera.position, P = p.getWorldPosition(_pc);
+  for (let k = 0; k < 9; k++) {
+    const a = k * Math.PI / 4, tx = P.x + (k < 8 ? Math.cos(a) * r : 0), tz = P.z + (k < 8 ? Math.sin(a) * r : 0);
+    let blocked = false;
+    for (let i = 1; i < 48 && !blocked; i++) { const u = i / 48; blocked = hGround(c.x + (tx - c.x) * u, c.z + (tz - c.z) * u) > c.y + (P.y - c.y) * u + 1; }
+    if (!blocked) return false;
+  }
+  return true;
+}
+ALL_BLOCKERS().forEach(o => o.userData.noBatch = true);   // what fades out of the camera's way stays drawn on its own
+const SCENES = [...new Set(Object.values(SETS).map(s => s.scene))], BATCHES = SCENES.map(sc => batchBillboards(sc, SCENES)), perf = perfOverlay(renderer);
 function loop(now) {
+  perf.begin();
   tick(paused ? 0 : Math.min(.05, Math.max(0, now - last) / 1000)); last = now;
+  perf.end(now);
   requestAnimationFrame(loop);
 }
 menu(); requestAnimationFrame(loop);
@@ -1299,4 +1335,4 @@ menu(); requestAnimationFrame(loop);
   } else if (q.has('debug')) debug(true);
 }
 // for automated checks: jump to a state
-window.GAME = { AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; turn = tilt = 0; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get footprint() { return PRINT.clone(); }, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
+window.GAME = { batching: on => { BATCHES.forEach(b => b.set(on)); VILMERGE.set(on); }, VILMERGE, BATCHES, AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; turn = tilt = 0; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get footprint() { return PRINT.clone(); }, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };

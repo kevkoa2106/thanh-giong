@@ -1,7 +1,7 @@
 // All ponds in a scene share one water level and one reflected view.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { fbm } from './px.js?v=1797414730';
+import { fbm } from './px.js?v=1797417991';
 
 const mirror = new Reflector(new THREE.PlaneGeometry(), { textureWidth: 512, textureHeight: 288, multisample: 0 });
 mirror.rotation.x = -Math.PI / 2;
@@ -114,14 +114,14 @@ export function pond(radius, seed = 1) {
   return mesh;
 }
 
-export function drawPonds(ponds, scene, camera, renderer, time, rider) {
+export function drawPonds(ponds, scene, camera, renderer, time, rider, hidden) {   // hidden(p): true when something solid is known to block every view of p
   if (!ponds?.[0].visible) return;
   camera.updateMatrixWorld();
   frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   let visible = false;
   for (const p of ponds) {
     p.updateWorldMatrix(true, false);
-    if (!frustum.intersectsObject(p)) continue;
+    if (!frustum.intersectsObject(p) || hidden?.(p)) continue;
     p.userData.advance(time, rider);
     visible = true;
   }

@@ -1,14 +1,15 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797414730';
-import { climate, outerHeight, plantRegions } from './biomes.js?v=1797414730';
-import { bannerTex } from './battle.js?v=1797414730';
-import { mesh, ridge } from './kit.js?v=1797414730';
-import { sky, stars, particles } from './fx.js?v=1797414730';
-import { makeChar } from './chars.js?v=1797414730';
-import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797414730';
-import { T, SHOTS } from './story.js?v=1797414730';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797414730';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797417991';
+import { climate, outerHeight, plantRegions } from './biomes.js?v=1797417991';
+import { bannerTex } from './battle.js?v=1797417991';
+import { mesh, ridge } from './kit.js?v=1797417991';
+import { sky, stars, particles } from './fx.js?v=1797417991';
+import { makeChar } from './chars.js?v=1797417991';
+import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797417991';
+import { tileGrid } from './perf.js?v=1797417991';
+import { T, SHOTS } from './story.js?v=1797417991';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797417991';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -161,7 +162,7 @@ export function buildSummit() {
     c.set([col.r, col.g, col.b], v * 3);
   }
   me.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  scene.add(me);
+  scene.add(...tileGrid(me, SIDE - 1, 4)); me.geometry.dispose(); me.geometry = new THREE.BufferGeometry();   // 4×4 tiles the camera (and the ponds' reflection) can cull; `me` keeps only the shared material
   // groves of pine (banyans on the lower slopes) and boulders strewn over the slopes and below the cliffs: only where it
   // is gentle, never on the summit; `solids` are their trunks and rocks for the game to ride round
   const solids = [], groves = [], landmarks = [], clutter = [], Rn = mulberry(4), gentle = (x, z) => { const y = hAt(x, z); return Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) < .9; };
