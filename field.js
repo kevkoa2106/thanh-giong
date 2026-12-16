@@ -1,13 +1,14 @@
 // Set 1 — the rice field at Phù Đổng. Shot 'field' (dawn, the footprint) and 'fieldEnd' (dusk, ponds and golden bamboo)
 import * as THREE from 'three';
-import { pond } from './ponds.js?v=1797401266';
-import { mesh, box, ridge } from './kit.js?v=1797401266';
-import { sky } from './fx.js?v=1797401266';
-import { makeChar } from './chars.js?v=1797401266';
-import { K, bamboo, faceAll, paddyMat, earth, footprint, mist, rig } from './common.js?v=1797401266';
-import { buildVillagePlan } from './villageplan.js?v=1797401266';
-import { T } from './story.js?v=1797401266';
-import { track, seg, ss, lerp } from './vendor/lib.js?v=1797401266';
+import { wheat } from './farm.js?v=1797401926';
+import { pond } from './ponds.js?v=1797401926';
+import { mesh, box, ridge } from './kit.js?v=1797401926';
+import { sky } from './fx.js?v=1797401926';
+import { makeChar } from './chars.js?v=1797401926';
+import { K, bamboo, faceAll, paddyMat, earth, footprint, mist, rig } from './common.js?v=1797401926';
+import { buildVillagePlan } from './villageplan.js?v=1797401926';
+import { T } from './story.js?v=1797401926';
+import { track, seg, ss, lerp } from './vendor/lib.js?v=1797401926';
 
 export function buildField() {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#d8c6a0', .0042);
@@ -16,8 +17,11 @@ export function buildField() {
   // paddy and dikes
   scene.add(mesh(new THREE.BoxGeometry(260, .2, 260).translate(0, -.1, 0), paddyMat()));
   const dikeM = earth('grass');
-  for (const x of [-32, -20, -8, 8, 20, 32]) scene.add(mesh(new THREE.BoxGeometry(.8, .3, 58).translate(x, .15, 1), dikeM));   // the paddy stops at the village hedge (z -30)
-  for (const z of [-26, -17, -8, 8, 18]) scene.add(mesh(new THREE.BoxGeometry(80, .3, .8).translate(0, .15, z), dikeM));
+  for (const x of [-68, -48, -32, -20, -8, 8, 20, 32, 48, 68]) scene.add(mesh(new THREE.BoxGeometry(.8, .3, 102).translate(x, .15, 21), dikeM));   // the paddy stops at the village hedge (z -30)
+  for (const z of [-26, -17, -8, 8, 18, 42, 72]) scene.add(mesh(new THREE.BoxGeometry(136, .3, .8).translate(0, .15, z), dikeM));
+  for (const x of [-67, 49]) wheat(scene, x, -25, 18, 42);
+  wheat(scene, -31, -16, 10, 6); wheat(scene, -19, -7, 10, 14);
+  for (const x of [-47, -19, 9, 33]) wheat(scene, x, 19, 10, 22);
   const fp = footprint('#ffe0b0'); fp.scale.set(2, 2, 1); fp.position.set(0, .02, 0); scene.add(fp);
   // the village beyond the paddy: the shared plan (villageplan.js), turned so its gate (plan -24, 4.6) opens south
   // onto the paddy at (0, -30); plan (x, z) → world (z - 4.6, -x - 54)
