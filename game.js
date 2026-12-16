@@ -1,19 +1,20 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797386247';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797386247';
-import { buildField } from './field.js?v=1797386247';
-import { buildHouse } from './house.js?v=1797386247';
-import { buildVillage } from './village.js?v=1797386247';
-import { buildBattle } from './battle.js?v=1797386247';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797386247';
-import { buildVillagePlan } from './villageplan.js?v=1797386247';
-import { particles } from './fx.js?v=1797386247';
-import { drawOverlay, overlayReady } from './ui.js?v=1797386247';
-import { K, faceAll, bamboo } from './common.js?v=1797386247';
-import { glow } from './px.js?v=1797386247';
-import { makeChar } from './chars.js?v=1797386247';
+import { makePost } from './post_ts.js?v=1797387158';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797387158';
+import { buildField } from './field.js?v=1797387158';
+import { buildHouse } from './house.js?v=1797387158';
+import { buildVillage } from './village.js?v=1797387158';
+import { buildBattle } from './battle.js?v=1797387158';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797387158';
+import { buildVillagePlan } from './villageplan.js?v=1797387158';
+import { particles } from './fx.js?v=1797387158';
+import { drawOverlay, overlayReady } from './ui.js?v=1797387158';
+import { K, faceAll, bamboo } from './common.js?v=1797387158';
+import { glow } from './px.js?v=1797387158';
+import { loadFighter } from './fighter.js?v=1797387158';
+import { makeChar } from './chars.js?v=1797387158';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -808,36 +809,33 @@ let statue = null, goku = null;
 fetch('models/goku.bin').then(r => r.arrayBuffer()).then(b => {   // goku.bin: uint32 nv, ni; float32 xyz × nv; uint32 indices (Y-up, base at 0, height 1)
   const [nv, ni] = new Uint32Array(b, 0, 2), pos = new Float32Array(b, 8, nv * 3), idx = new Uint32Array(b, 8 + nv * 12, ni);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
-  const body = [];   // the figure without its plinth (below y .115)
-  for (let i = 0; i < ni; i += 3) if (pos[idx[i] * 3 + 1] > .115 && pos[idx[i + 1] * 3 + 1] > .115 && pos[idx[i + 2] * 3 + 1] > .115) body.push(idx[i], idx[i + 1], idx[i + 2]);
-  const gb = new THREE.BufferGeometry(); gb.setAttribute('position', g.attributes.position); gb.setAttribute('normal', g.attributes.normal); gb.setIndex(body);
   statue = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a29c90', roughness: 1, flatShading: true }));
   statue.scale.setScalar(11); statue.position.copy(STATUE); statue.rotation.y = Math.PI; statue.castShadow = statue.receiveShadow = true; summit.scene.add(statue);
-  goku = new THREE.Mesh(gb, new THREE.MeshStandardMaterial({ color: '#ffd060', emissive: '#b07010', emissiveIntensity: .55, roughness: .6, flatShading: true }));
-  goku.scale.setScalar(7); goku.visible = false; goku.castShadow = true; summit.scene.add(goku);
 }).catch(e => console.warn('no statue', e));
+let fighter = null;   // the summoned Goku: a rigged model posed by fighter.js
+loadFighter('models/goku.glb', 7).then(f => { fighter = f; goku = f.root; goku.visible = false; summit.scene.add(goku); }).catch(e => console.warn('no fighter', e));
 const aura = glow('#ffe070', 5, 1.4), auraL = new THREE.PointLight('#ffd060', 0, 30, 1.6); aura.visible = false; summit.scene.add(aura, auraL);
 const kiPool = [...Array(6)].map(() => { const k = glow('#a0e0ff', 1.6, 1.5); k.visible = false; summit.scene.add(k); return k; });
 function gokuFight(p) {   // p: where he stands (world); afterwards the climb goes on from there
   const P = p.clone(), G = new THREE.Vector3(STATUE.x, PY, STATUE.z - 16), dir = new THREE.Vector3(0, 0, -1), blasts = [];
   const o = { speed: 13, solids: [[STATUE.x, STATUE.z, 4]], r: 1, bounds: [STATUE.x - 60, STATUE.x + 60, STATUE.z - 85, STATUE.z + 8], flip: false };
-  let ghp = 100, act = null, ready = 0, fireReady = 0, shoot = clock + 2, punch = 0, tele = clock + 6, hurt = -9, hit = -9, walk = 0, over = false;
+  let ghp = 100, act = null, ready = 0, fireReady = 0, shoot = clock + 2, punch = 0, tele = clock + 6, hurt = -9, hit = -9, walk = 0, over = false, jab = false;
   hp = HP; $('hud').style.display = 'flex'; keysLine('WASD ride · Space / click swing · F breathe fire · Shift gallop'); playMix(CHARGE.a, BAM.a, true); windOff();
-  goku.visible = true; aura.visible = true;
+  goku.visible = true; aura.visible = true; fighter.set('stance');
   const score = () => hint(`GOKU ${'▮'.repeat(Math.ceil(Math.max(0, ghp) / 10))}${'▯'.repeat(10 - Math.ceil(Math.max(0, ghp) / 10))}`);
   score(); line('GOKU', 'Hey! You look strong. Let’s see what you’ve got!', 2.6);
   attack = kind => {
     if (act || over || clock < (kind === 'fire' ? fireReady : ready)) return;
     act = { kind, t: clock + (kind === 'fire' ? .8 : .35) };
     const d = Math.hypot(G.x - P.x, G.z - P.z);
-    if (kind === 'fire') { fireReady = clock + 4; if (d < 15) { ghp -= 7; hit = clock; } }
-    else { ready = clock + .55; if (d < 9) { ghp -= 4; hit = clock; G.x += (G.x - P.x) / d * 4; G.z += (G.z - P.z) / d * 4; } }
+    if (kind === 'fire') { fireReady = clock + 4; if (d < 15) { ghp -= 7; hit = clock; fighter.act('hit', .35); } }
+    else { ready = clock + .55; if (d < 9) { ghp -= 4; hit = clock; fighter.act('hit', .25); G.x += (G.x - P.x) / d * 4; G.z += (G.z - P.z) / d * 4; } }
     score();
   };
   const finish = async won => {
-    over = true; attack = null; play = drawOnly; blasts.forEach(b => b.k.visible = false); $('hud').style.display = 'none'; hint('');
+    over = true; attack = null; play = drawOnly; blasts.forEach(b => b.k.visible = false); $('hud').style.display = 'none'; hint(''); fighter.set(won ? 'hit' : 'win');
     await line('GOKU', won ? 'Hahaha! That was awesome! You’re really strong. Let’s fight again sometime!' : 'Not bad at all! Train hard and come back. I’ll be waiting!');
-    say(null); await fade(1, 600); goku.visible = aura.visible = false; auraL.intensity = 0; hp = HP; summitAct(false, P); fade(0, 600);
+    say(null); await fade(1, 600); goku.visible = aura.visible = false; fighter.set('stance'); auraL.intensity = 0; hp = HP; summitAct(false, P); fade(0, 600);
   };
   const draw = dt => frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
     chase(P, 18, 4.5, PY, [], dt); worldLight(); summit.scene.fog.density = .0012;
@@ -846,8 +844,7 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
     const fk = act?.kind === 'fire' ? flicker() : 0, mouth = P.clone().addScaledVector(dir, 32 / 30 * battle.S).setY(PY + 36 / 30 * battle.S);
     battle.breath.position.copy(mouth).sub(BO).addScaledVector(dir, 2); battle.breath.intensity = 90 * fk; battle.bHalo.position.copy(mouth).sub(BO).addScaledVector(dir, 1.6); battle.bHalo.material.opacity = fk;
     const bob = Math.sin(clock * 3) * .4;
-    goku.position.set(G.x, PY - .115 * 7 + 1 + bob, G.z); goku.rotation.y = Math.atan2(P.x - G.x, P.z - G.z);
-    goku.material.emissiveIntensity = clock - hit < .15 ? 2 : .55;
+    goku.position.set(G.x, PY + 1 + bob, G.z); goku.rotation.y = Math.atan2(P.x - G.x, P.z - G.z); fighter.update(dt);
     aura.position.set(G.x, PY + 4 + bob, G.z); aura.scale.setScalar(7 + Math.sin(clock * 9) * .6); aura.material.opacity = .55;
     auraL.position.set(G.x, PY + 5, G.z); auraL.intensity = 25;
     drawFoes(); guide.visible = false;
@@ -863,11 +860,18 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
     // he circles at striking distance, teleports behind you now and then, punches up close, throws ki blasts from range
     const want = d > 10 ? 1 : d < 7 ? -1 : 0, side = Math.sin(clock * .8);
     G.x += (dx / d * want * 7 - dz / d * side * 5) * dt; G.z += (dz / d * want * 7 + dx / d * side * 5) * dt;
-    if (clock > tele) { tele = clock + 3.5 + Math.random() * 2; G.set(P.x - dir.x * 9, PY, P.z - dir.z * 9); hint('Instant Transmission!'); wait(.8).then(() => !over && score()); }
-    if (d < 6 && clock > punch) { punch = clock + 1; hp -= 6; hurt = clock; }
-    if (clock > shoot && d > 8) {
-      shoot = clock + 1.3 + Math.random() * .8; const k = kiPool.find(k => !k.visible);
-      if (k) { k.visible = true; k.position.set(G.x, PY + 4, G.z); blasts.push({ k, v: new THREE.Vector3(dx / d * 26, -.4, dz / d * 26), t: clock }); }
+    if (clock > tele) {   // vanishes and comes down behind you with a flying kick
+      tele = clock + 3.5 + Math.random() * 2; G.set(P.x - dir.x * 9, PY, P.z - dir.z * 9); hint('Instant Transmission!'); wait(.8).then(() => !over && score());
+      fighter.act('fly', .25, 'kick'); wait(.25).then(() => { if (over) return; fighter.act('kick', .45); if (Math.hypot(P.x - G.x, P.z - G.z) < 9) { hp -= 7; hurt = clock; } });
+    }
+    if (d < 6 && clock > punch) { punch = clock + .8; fighter.act((jab = !jab) ? 'punchR' : 'punchL', .28); wait(.12).then(() => { if (!over && Math.hypot(P.x - G.x, P.z - G.z) < 7) { hp -= 10; hurt = clock; } }); }   // the blow lands as the arm straightens
+    if (clock > shoot && d > 8) {   // pulls both hands back to his side, then throws the ki blast from his palms
+      shoot = clock + 1.6 + Math.random() * .8; fighter.act('kiCharge', .45, 'ki');
+      wait(.45).then(() => {
+        const k = kiPool.find(k => !k.visible); if (over || !k) return;
+        fighter.act('ki', .35); const ex = P.x - G.x, ez = P.z - G.z, e = Math.hypot(ex, ez) || 1;
+        k.visible = true; k.position.set(G.x + ex / e * 2.5, PY + 4.6, G.z + ez / e * 2.5); blasts.push({ k, v: new THREE.Vector3(ex / e * 26, -.4, ez / e * 26), t: clock });
+      });
     }
     for (let i = blasts.length; i--;) {
       const b = blasts[i]; b.k.position.addScaledVector(b.v, dt);
@@ -939,7 +943,7 @@ function summitAct(atTop = false, from = null, out = false, home = false) {   //
         busy = true; interact = null; $('talk').textContent = '';
         await line('STATUE', 'A stone warrior with wild, spiky hair and a fighter’s stance. The plaque reads: “Wake me if you want a real fight.”');
         const c = await choose(['Summon him to fight', 'Leave him be']); say(null);
-        if (c === 0 && goku) { play = null; gokuFight(p); } else busy = false;
+        if (c === 0 && fighter) { play = null; gokuFight(p); } else busy = false;
       } : li >= 0 ? () => { if (reading == null) { reading = li; say(STONES[li], 0); } else { reading = null; say(null); } } : null;
       frame(WORLD, CHARGE.a + clock % (BAM.a - CHARGE.a - .1), CHARGE, () => {
         if (viewing) {   // the camera swings out past him and looks down on the battlefield and the village
@@ -1065,4 +1069,4 @@ menu(); requestAnimationFrame(loop);
   } else if (q.has('debug')) debug(true);
 }
 // for automated checks: jump to a state
-window.GAME = { AC, camera, renderer, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };
+window.GAME = { AC, camera, renderer, get fighter() { return fighter; }, get post() { return post; }, summit, battle, act1, act2, toCut, theEnd, NPCS, envoyNight, motherAsks, battleAct, summitAct, get foes() { return foes; }, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, hit: k => attack?.(k), look(y, pt) { yaw = y; pitch = pt; mouseT = clock; }, jump: i => jump(PARTS[i][1]), get hp() { return hp; }, WAY, get state() { return cut ? 'cut' : play ? 'play' : 'idle'; } };

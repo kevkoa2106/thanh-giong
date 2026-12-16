@@ -1,12 +1,12 @@
 // Set 4 — the battlefield in smoke. Shots 'charge' (lateral track with the charge) and 'bamboo' (dive: the staff breaks, the bamboo)
 import * as THREE from 'three';
-import { PX, ramp, texOf, billboard, glow } from './px.js?v=1797386247';
-import { mesh, fire, ridge } from './kit.js?v=1797386247';
-import { sky, flick, particles } from './fx.js?v=1797386247';
-import { makeChar, crowd } from './chars.js?v=1797386247';
-import { K, earth, bamboo, tree, faceAll, rig } from './common.js?v=1797386247';
-import { T, SHOTS } from './story.js?v=1797386247';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797386247';
+import { PX, ramp, texOf, billboard, glow } from './px.js?v=1797387158';
+import { mesh, fire, ridge } from './kit.js?v=1797387158';
+import { sky, flick, particles } from './fx.js?v=1797387158';
+import { makeChar, crowd } from './chars.js?v=1797387158';
+import { K, earth, bamboo, tree, faceAll, rig } from './common.js?v=1797387158';
+import { T, SHOTS } from './story.js?v=1797387158';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797387158';
 
 export function bannerTex(seed) {   // invader banner: dark cloth on a pole
   const P = new PX(26, 70), R = ramp(['#1a0c0c', '#3a1414', '#5a1e18', '#7a2a1e'], .3), Pl = ramp(['#1e140c', '#3a2a18'], .3);
