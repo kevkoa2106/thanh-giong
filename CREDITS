@@ -9,7 +9,14 @@ Code
 - Lemo-Opuscar library (github.com/lemomo-ai/lemo-opuscar): render tools, pixel/post engine modules copied into this folder (px.js, kit.js, fx.js, post_ts.js) under the library's license
 
 Music and sound
-- Score, ambience and foley synthesized in code for this film (mix.py); no samples, no recordings.
+- Game music by Kevin MacLeod (incompetech.com), Creative Commons Attribution 4.0
+  https://creativecommons.org/licenses/by/4.0/
+  Edited for length, loudness, fades, looping and AAC encoding.
+  Ripples — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100691
+  Eastern Thought — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100682
+  Five Armies — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875
+  Overheat — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100477
+- Film score, ambience and sound effects synthesized in code (mix.py).
 
 Story
 - Thánh Gióng is a traditional Vietnamese legend (public domain); this retelling, its characters' designs and all images were made for this film.

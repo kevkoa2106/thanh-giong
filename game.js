@@ -1,25 +1,26 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
+import { soundtrack } from './soundtrack.js?v=1797425832';
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797420197';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797420197';
-import { drawPonds } from './ponds.js?v=1797420197';
-import { PLAN } from './villageplan.js?v=1797420197';
-import { buildField } from './field.js?v=1797420197';
-import { buildHouse } from './house.js?v=1797420197';
-import { buildVillage } from './village.js?v=1797420197';
-import { buildBattle } from './battle.js?v=1797420197';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797420197';
-import { animals } from './farm.js?v=1797420197';
-import { buildHamlet } from './hamlet.js?v=1797420197';
-import { particles } from './fx.js?v=1797420197';
-import { drawOverlay, overlayReady } from './ui.js?v=1797420197';
-import { K, faceAll, bamboo } from './common.js?v=1797420197';
-import { glow } from './px.js?v=1797420197';
-import { loadFighter } from './fighter.js?v=1797420197';
-import { buildTemple } from './temple.js?v=1797420197';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797420197';
-import { makeChar, SPX } from './chars.js?v=1797420197';
+import { makePost } from './post_ts.js?v=1797425832';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797425832';
+import { drawPonds } from './ponds.js?v=1797425832';
+import { PLAN } from './villageplan.js?v=1797425832';
+import { buildField } from './field.js?v=1797425832';
+import { buildHouse } from './house.js?v=1797425832';
+import { buildVillage } from './village.js?v=1797425832';
+import { buildBattle } from './battle.js?v=1797425832';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797425832';
+import { animals } from './farm.js?v=1797425832';
+import { buildHamlet } from './hamlet.js?v=1797425832';
+import { particles } from './fx.js?v=1797425832';
+import { drawOverlay, overlayReady } from './ui.js?v=1797425832';
+import { K, faceAll, bamboo } from './common.js?v=1797425832';
+import { glow } from './px.js?v=1797425832';
+import { loadFighter } from './fighter.js?v=1797425832';
+import { buildTemple } from './temple.js?v=1797425832';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797425832';
+import { makeChar, SPX } from './chars.js?v=1797425832';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -96,27 +97,16 @@ const filmFrame = t => {
   drawOverlay(t); ov.setTransform(1, 0, 0, 1, 0, 0);   // ui.js leaves its 1920→1280 scale set; the game's clearRect needs it off
 };
 
-// —— audio: slices of the film's mix ——
 const AC = new AudioContext();
-let mix = null, src = null, srcGain = null;
-const musicGain = AC.createGain(); musicGain.connect(AC.destination);   // the music volume setting
+const sound = soundtrack(AC);
+// Browsers require a user gesture before menu music can start.
+for (const event of ['pointerdown', 'keydown']) {
+  addEventListener(event, () => AC.resume(), { once: true });
+}
 const setting = (k, d) => { try { const v = localStorage.getItem('tg.' + k); return v == null ? d : v; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem('tg.' + k, v); } catch {} };
-let music = +setting('music', 100), sens = +setting('sens', 1), fps = setting('fps', '60');
-musicGain.gain.value = music / 100;
-fetch('audio/mix.m4a').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(b => mix = b).catch(e => console.warn('no soundtrack', e));
-function stopMix(f = .4) {
-  if (!src) return;
-  srcGain.gain.setTargetAtTime(0, AC.currentTime, f / 3); src.stop(AC.currentTime + f); src = null;
-}
-function playMix(from, to, loop = false) {
-  stopMix(); if (!mix) return;
-  src = AC.createBufferSource(); src.buffer = mix; srcGain = AC.createGain(); src.connect(srcGain).connect(musicGain);
-  srcGain.gain.setValueAtTime(0, AC.currentTime); srcGain.gain.linearRampToValueAtTime(1, AC.currentTime + .3);
-  if (loop) { src.loop = true; src.loopStart = from; src.loopEnd = to; src.start(0, from); } else src.start(0, from, to - from);
-}
+let sens = +setting('sens', 1), fps = setting('fps', '60');
 
-// —— input ——
 const keys = {};
 let yaw = Math.PI, pitch = .42, locked = false;
 let interact = null, attack = null, paused = false, turn = 0, tilt = 0;
@@ -354,6 +344,7 @@ const nearestNpc = p => NPCS.filter(n => p.distanceTo(n.pos) < TALK_R).sort((a, 
 let typing = null, typeTok = 0;   // typing: while a line is still appearing, calling it shows the rest at once
 function say(n, i) {
   const tok = ++typeTok, span = $('dlg').querySelector('span'); typing = null;
+  sound.duck(!!n);
   $('dlg').style.display = n ? 'block' : 'none';
   if (!n) return;
   $('dlg').querySelector('b').textContent = n.name;
@@ -375,7 +366,7 @@ function act1() {
   o.solids = [...solids, ...NPCS.map(n => [n.pos.x, n.pos.z, .55])];
   field.riderPosition = p;
   hint(FIND_TAM); keysLine('WASD move · mouse look (click) · Shift run · E talk · P settings');
-  playMix(.5, bar(3) - .3, true);
+  sound.music.play('overheat');
   interact = () => {
     if (talking) {
       if (++line < talking.lines.length) return say(talking, line);
@@ -395,9 +386,13 @@ function act1() {
         p.x = ox; p.z = oz; moving = false;
       } else { p.y = ground(p.x,p.z); walk += dt; }
     }
+    if (!stomp) {
+      sound.landscape(origin.x-p.x, origin.z-p.z);
+      if (p.distanceTo(PRINT) < 12) sound.music.play('eastern-thought');
+    }
     const near = !talking && !stomp && nearestNpc(p);
     $('talk').textContent = near ? `E — talk to ${near.name}` : '';
-    if (!stomp && p.distanceTo(PRINT) < 1.1) { stomp = clock; interact = null; hint(''); keysLine(''); p.copy(PRINT); stopMix(.3); }
+    if (!stomp && p.distanceTo(PRINT) < 1.1) { stomp = clock; interact = null; hint(''); keysLine(''); p.copy(PRINT); sound.bed(null); }
     if (stomp && clock - stomp > 1.1) { play = null; toCut(T.step - .8, SHOTS[1].b, act2); }
     frame(field, clock, SHOTS[0], () => {
       const Wm = field.W; Wm.root.position.copy(p);
@@ -444,7 +439,7 @@ function act2() {
   yaw = .35; pitch = .55; let walk = 0, moved = false, night = false;
   boy.root.scale.setScalar(BABY); fadeTo(WALL_BLOCK.flatMap(b => b.objs), 1, 1); house.roof.visible = false; lift = 0;
   hint('Three years passed. Gióng could not speak, smile or walk.'); keysLine('WASD crawl · mouse look (click) · P settings');
-  playMix(bar(6), bar(8), true);
+  sound.music.play('ripples'); sound.bed('night');
   play = dt => {
     const moving = walker(p, o, dt); if (moving) { walk += dt; moved = true; }
     if (!night && clock > 6) hint(moved ? '' : 'Crawl around the house (WASD)');
@@ -581,7 +576,7 @@ async function motherAsks() {
   const spots = [[-15.6, 3.4], [-14.4, 2.6], [-16.9, 4.0], [-14.6, 7.4], [-17.4, 3.0]];   // off the camera's line to her
   VA.folk.forEach((f, i) => place(f, ...spots[i], { frame: 'watch', face: vp(-12.6, 4.6) }));
   stage.cam = [vp(-20.2, 8.4, 3.2), vp(-13.8, 4.4, 1), 38]; stage.subj = () => [VA.mom.x, 1, VA.mom.z];
-  playMix(bar(6), bar(8), true); fade(0, 700);
+  sound.music.play('ripples'); sound.bed('night'); fade(0, 700);
   await walkTo(VA.mom, ...vp(-12.6, 4.6), 1.4);
   VA.mom.face = vp(-15.6, 3.4);
   await line('MOTHER', 'Neighbours! Please, I need your help.', 2.8);
@@ -628,7 +623,7 @@ async function envoyNight() {
   Object.assign(A.env, { on: true, x: -27.5, z: 4.6, frame: 'call', face: [-14, 8] });
   A.folk.forEach((f, i) => Object.assign(f, { on: true, x: [-13.2, -17.8, -19.6, -14.8, -21.2][i], z: [2.3, 7.2, 2.6, 7.6, 7.4][i], face: [-16, 4.6] }));
   stage.cam = [[-12.6, 2.7, 8.4], [-19, 1.4, 4.4], 38]; stage.subj = () => [A.env.x, 1.2, A.env.z];
-  playMix(T.gong - 4.2, T.gong + 7);   // the film's quiet bar, then its gong as he stops
+  sound.music.stop(1); sound.film(T.gong - 4.2, T.gong + 7);   // the film's quiet bar, then its gong as he stops
   fade(0, 700); await walkTo(A.env, -16, 4.6, 2.9);
   await wait(.5);
   await line('ENVOY', 'Invaders come! The King seeks a hero!', 3.6);
@@ -638,7 +633,7 @@ async function envoyNight() {
   // 2 · inside: the boy hears it. Call the envoy in, refuse, or ask
   A.folk.forEach(f => f.on = false); A.env.on = false;
   stage.cam = [[3.6, 3.4, 5.8], [-.5, .5, .4], 32]; stage.subj = () => [.9, .6, .5]; stage.boy = 'lieOpen'; stage.kneel = 'turn';
-  playMix(bar(6), bar(8), true); await fade(0, 700);
+  sound.music.play('ripples'); sound.bed('night'); await fade(0, 700);
   await line('ENVOY', '(far off) …who will answer the King’s call?', 3);
   await line('MOTHER', 'The King’s envoy… and my poor son cannot even sit up.');
   let spoke = false;
@@ -770,7 +765,7 @@ function windOn() {
   if (wind) return;
   const n = AC.sampleRate * 2, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; s.loop = true; f.type = 'bandpass'; f.Q.value = .8; g.gain.value = 0;
-  s.connect(f).connect(g).connect(AC.destination); s.start(); wind = { s, f, g };
+  s.connect(f).connect(g).connect(sound.levels.ambience); s.start(); wind = { s, f, g };
 }
 function windOff() { if (!wind) return; wind.g.gain.setTargetAtTime(0, AC.currentTime, .3); wind.s.stop(AC.currentTime + 1.5); wind = null; }
 // birds: a flock bursts from a grove as he rides past it, flapping up and away from him
@@ -835,6 +830,10 @@ function showBreath(act, dir) {
   muzzle.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -jet.rotation.y);
   jet.userData.update(Math.max(0, FIRE.duration + clock - act.t));
 }
+function attackSound(kind) {
+  if (kind === 'fire') sound.effect(T.boom, 1.4);
+  else sound.effect(T.swing[0] - .15, .55);
+}
 function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamboo; from: where he rode in (battlefield coordinates)
   toWorld();
   if (!phase || !foes.length) { foes = freshFoes(); kills = phase ? GOAL : 0; farX = -26; }
@@ -846,7 +845,7 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
   if (!from) { yaw = -Math.PI / 2; pitch = .32; lift = 0; } scripted = false;
   const score = () => hint(`Invaders driven back: ${kills} / ${goal}`);
   $('hud').style.display = 'flex'; score(); keysLine('WASD ride · mouse look (click) · Space / click swing · F breathe fire · Shift gallop · P settings');
-  if (!from) playMix(CHARGE.a, BAM.a, true);   // riding in, the charge music is already playing
+  sound.music.play('five-armies'); sound.bed('battle');
   const rel = f => { const rx = f.x - p.x, rz = f.z - p.z; return [Math.hypot(rx, rz), rx * dir.x + rz * dir.z, Math.abs(rx * dir.z - rz * dir.x), rx, rz]; };
   const strike = (hit, max, dmg) => {   // the blow lands on the nearest `max` invaders it reaches
     foes.filter(f => f.alive && !f.fled && hit(...rel(f))).sort((a, b) => rel(a)[0] - rel(b)[0]).slice(0, max).forEach(f => {
@@ -861,6 +860,7 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
   attack = kind => {
     if (act || clock < (kind === 'fire' ? fireReady : ready)) return;
     act = { kind, t: clock + (kind === 'fire' ? FIRE.duration : .35) };
+    attackSound(kind);
     if (kind === 'fire') { fireReady = clock + 4; contacts.length = 0; dir.set(-Math.sin(yaw), 0, -Math.cos(yaw)); strike((d, along, lat) => along > FIRE.start && along < FIRE.end && lat < FIRE.half, 8, 2); }
     else { ready = clock + .6; strike(d => d < reach, phase ? 4 : 3, 2); }   // a sweep all the way round him
   };
@@ -957,7 +957,7 @@ async function homecoming() {
   const ring = [[-4,1],[4,1],[-6,2],[6,2],[-3,3],[3,3],[-5,3],[5,3]];
   HA.folk.forEach((f,i) => Object.assign(f, { on:true, x:x+ring[i][0], z:z+ring[i][1], frame:'cheer', face:[x,z-4] }));
   stage.cam = [wy(x-12,z-8,5), wy(x,z,2.2), 38]; stage.subj = () => wy(HA.mom.x, HA.mom.z, 1);
-  play = drawWorldStage; playMix(SHOTS[3].a, SHOTS[5].a, true); fade(0, 800);
+  play = drawWorldStage; sound.music.play('ripples'); sound.bed('field'); fade(0, 800);
   await walkTo(HA.mom, x, z-1.5, 1.6);
   HA.mom.frame = 'reach';
   await line('MOTHER', 'Gióng! My son, you came home!');
@@ -1021,7 +1021,7 @@ async function templeScene() {
       stage.subj = () => wy(TEMPLE.x, TEMPLE.z - 1.2 * e, 4 - 1.4 * e); temple.userData.hallLamp.intensity = 5 * e;
     }
   });
-  playMix(bar(6), bar(8), true); await fade(0, 900);
+  sound.music.play('ripples'); sound.bed('field'); await fade(0, 900);
   hint('The people of Phù Đổng never forgot the boy who saved them.'); await wait(3);
   tb = clock; await wait(12.4);
   done = true; porters.forEach(a => { a.to = null; a.frame = 'cheer'; a.face = at(0, 0); }); builders.forEach(b => b.frame = 'cheer');
@@ -1049,7 +1049,7 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
   const P = p.clone(), G = new THREE.Vector3(STATUE.x, PY, STATUE.z - 16), dir = new THREE.Vector3(0, 0, -1), blasts = [];
   const o = { speed: 13, solids: [[STATUE.x, STATUE.z, 4]], r: 1, bounds: [STATUE.x - 60, STATUE.x + 60, STATUE.z - 85, STATUE.z + 8], flip: false };
   let ghp = 100, act = null, ready = 0, fireReady = 0, shoot = clock + 2, punch = 0, tele = clock + 6, hurt = -9, hit = -9, walk = 0, over = false, jab = false;
-  hp = HP; $('hud').style.display = 'flex'; keysLine('WASD ride · Space / click swing · F breathe fire · Shift gallop'); playMix(CHARGE.a, BAM.a, true); windOff();
+  hp = HP; $('hud').style.display = 'flex'; keysLine('WASD ride · Space / click swing · F breathe fire · Shift gallop'); sound.music.play('five-armies'); sound.bed('battle'); windOff();
   goku.visible = true; aura.visible = true; fighter.set('stance');
   const score = () => hint(`GOKU ${'▮'.repeat(Math.ceil(Math.max(0, ghp) / 10))}${'▯'.repeat(10 - Math.ceil(Math.max(0, ghp) / 10))}`);
   score(); line('GOKU', 'Hey! You look strong. Let’s see what you’ve got!', 2.6);
@@ -1057,6 +1057,7 @@ function gokuFight(p) {   // p: where he stands (world); afterwards the climb go
     if (act || over || clock < (kind === 'fire' ? fireReady : ready)) return;
     act = { kind, t: clock + (kind === 'fire' ? FIRE.duration : .35) };
     const d = Math.hypot(G.x - P.x, G.z - P.z);
+    attackSound(kind);
     if (kind === 'fire') { fireReady = clock + 4; if (d < 15) { ghp -= 7; hit = clock; fighter.act('hit', .35); } }
     else { ready = clock + .55; if (d < 9) { ghp -= 4; hit = clock; fighter.act('hit', .25); G.x += (G.x - P.x) / d * 4; G.z += (G.z - P.z) / d * 4; } }
     score();
@@ -1145,18 +1146,19 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
     const o = { speed: 13, solids: [[PINE.x, PINE.z, 1.6], [STATUE.x, STATUE.z, 4], ...summit.solids, ...VIL.circles], boxes: VIL.boxes, r: 1, bounds: [-1500, 1500, -1500, 1500], flip: false };
     let lookBack = 0, lookDown = 0;
     let velocity = null, presses = 0, flight = null, landed = false, footView = 0;
-    let walk = 0, steep = -9, top = false, viewing = false, ready = false, panorama = 0, wi = atTop ? WAY.length : 0;
+    let walk = 0, steep = -9, top = false, resumed = false, viewing = false, ready = false, panorama = 0, wi = atTop ? WAY.length : 0;
     if (!from) { yaw = out || home ? 0 : Math.atan2(p.x, p.z); pitch = out || home ? .48 : .35; lift = 0; clock = 0; }
     if (back) { yaw = Math.atan2(p.x - GATE.x, p.z - (GATE.z - 4)); pitch = .32; }   // face the village gate (forward is −sin yaw, −cos yaw)
     const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null; let busy = false;
     if (!ride) windOn();
     const controls = 'WASD ride · mouse look (click) · Space jump · Shift gallop · P settings';
     keysLine(controls);
-    if (back) playMix(SHOTS[3].a, SHOTS[5].a, true); else if (out) playMix(CHARGE.a, BAM.a, true); else playMix(SHOTS[7].a, bar(30), true);
+    sound.music.play(back ? 'ripples' : out ? 'five-armies' : 'overheat');
     play = dt => {
       const ox = p.x, oz = p.z;
       if (viewing && !keysDown()) ready = true;
       if (viewing && ready && keysDown()) viewing = false;
+      if (top && !viewing && !resumed) { sound.music.play('overheat'); resumed = true; }
       if (!viewing) landed = false;
       const moving = !flight && !viewing && !busy && walker(p, o, dt);
       if (flight) {
@@ -1185,7 +1187,7 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
       const r = Math.hypot(p.x, p.z);
       const airborne = !!flight || velocity !== null;
       if (!top && !airborne && r < 7) {
-        top = viewing = true;
+        top = viewing = true; sound.music.stop(2);
         const back = Math.atan2(p.x-MID.x, p.z-MID.z);
         lookBack = Math.atan2(Math.sin(back-yaw), Math.cos(back-yaw));
         lookDown = .16-pitch;
@@ -1221,7 +1223,8 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
         to.set(origin.x+side*7, PY, p.z > origin.z+12 ? origin.z+10 : origin.z-18);
       }
       birds.userData.update(clock);
-      if (wind) { const lv = 1 - p.y / PY, gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
+      sound.landscape(p.x, p.z);
+      if (wind) { const lv = THREE.MathUtils.clamp(1 - p.y / PY, 0, 1), gust = .6 + .4 * Math.sin(clock * .7) * Math.sin(clock * .23 + 1); wind.g.gain.setTargetAtTime((.015 + .12 * lv) * gust, AC.currentTime, .4); wind.f.frequency.setTargetAtTime(350 + 700 * lv * gust, AC.currentTime, .4); }
       hint(flight ? 'Jetpack unlocked! Flying to Sóc Sơn' : out ? 'Ride out to meet the invaders' : back ? 'Ride home to Phù Đổng' : viewing ? 'Mouse to look around · E or WASD to resume riding' : top ? 'Lay down your armour by the old pine' : clock - steep < 1.5 ? 'Too steep for the horse. Find the break in the cliffs.' : home && clock - t0 < 5 ? 'Gióng set out for Sóc Sơn' : 'Ride up Sóc Sơn');
       const close = !airborne && !ride && !viewing && p.distanceTo(PINE) < 4.5;
       const li = airborne || close || ride ? -1 : summit.landmarks.findIndex(g => Math.hypot(g.position.x - p.x, g.position.z - p.z) < 6);
@@ -1282,6 +1285,7 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
       if (code === 'KeyJ' && !ride && !top && ++presses === 10) {
         const delta = Math.atan2(p.x - landing.x, p.z - landing.z) - yaw;
         flight = { from: p.clone(), start: clock, yaw: Math.atan2(Math.sin(delta), Math.cos(delta)), pitch: .32-pitch, turn: 0 };
+        sound.effect(T.rise, 2.5);
         velocity = null; interact = attack = null;
         turn = tilt = 0; o.flip = false; keysLine('');
       }
@@ -1296,13 +1300,16 @@ async function toCut(a, b, next, before) {
   await fade(1, 500); guide.visible = false; ov.clearRect(0, 0, W, H); interact = null; say(null); $('talk').textContent = '';
   fadeTo(ALL_BLOCKERS(), 1, 1); filmWalls(); toFilm(); windOff(); before?.();
   attack = null; battle.setX(null); guide.visible = false; $('hud').style.display = 'none';
-  cut = { a, b, t0: AC.currentTime, skip: false }; playMix(a, b); keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
+  cut = { a, b, t0: AC.currentTime, skip: false }; sound.film(a, b);
+  sound.music.play(a >= SHOTS[7].a ? 'ripples' : a >= BAM.a ? 'five-armies' : 'eastern-thought');
+  keysLine('Enter — skip'); $('keys').style.textAlign = 'right';
   fade(0, 500);
-  cut.done = async () => { cut = null; stopMix(); await fade(1, 500); ov.clearRect(0, 0, W, H); keysLine(''); $('keys').style.textAlign = ''; clock = 0; next(); fade(0, 700); };
+  cut.done = async () => { cut = null; sound.stopFilm(); await fade(1, 500); ov.clearRect(0, 0, W, H); keysLine(''); $('keys').style.textAlign = ''; clock = 0; next(); fade(0, 700); };
 }
-async function theEnd() { hint(''); stopMix(1); $('end').style.display = 'flex'; await fade(0, 800); setTimeout(menu, 5000); }
+async function theEnd() { hint(''); sound.stop(1); $('end').style.display = 'flex'; await fade(0, 800); setTimeout(menu, 5000); }
 
 function menu() {
+  sound.music.play('ripples'); sound.bed('field');
   play = null; interact = null; attack = null; $('hud').style.display = 'none'; document.exitPointerLock(); $('end').style.display = 'none'; $('menu').style.display = 'flex'; hint(''); keysLine(''); fade(0, 800);
   const Wm = field.W;
   placePrint(new THREE.Vector3(START[0],0,START[1]));
@@ -1338,7 +1345,7 @@ function debug(open) {
   if (open) { document.exitPointerLock(); $('dbgList').firstChild.focus(); }
 }
 function jump(fn) {
-  debug(false); cut = null; stopMix(); play = null; interact = attack = advance = picker = null; scripted = false; waits.length = 0;
+  debug(false); cut = null; sound.stop(); play = null; interact = attack = advance = picker = null; scripted = false; waits.length = 0;
   for (const id of ['menu', 'end', 'choices', 'settings', 'hud']) $(id).style.display = 'none';
   say(null); hint(''); keysLine(''); $('talk').textContent = ''; $('keys').style.textAlign = ''; guide.visible = false; battle.setX(null); ov.clearRect(0, 0, W, H);
   [momW, ...folk, vMom, ...vFolk].forEach(c => c.root.visible = false); house.mom.root.visible = true;   // every scripted cast off stage
@@ -1360,7 +1367,13 @@ function rangeRow(id, get, set, show) {
   const el = $(id), out = $(id + 'Out'); el.value = get(); out.textContent = show(get());
   el.oninput = () => { set(+el.value); out.textContent = show(+el.value); };
 }
-rangeRow('music', () => music, v => { music = v; musicGain.gain.setTargetAtTime(v / 100, AC.currentTime, .05); store('music', v); }, v => v + '%');
+for (const [id, bus] of Object.entries(sound.levels)) {
+  let value = +setting(id, 100);
+  bus.gain.value = value / 100;
+  rangeRow(id, () => value, v => {
+    value = v; bus.gain.setTargetAtTime(v / 100, AC.currentTime, .05); store(id, v);
+  }, v => v + '%');
+}
 rangeRow('sens', () => sens, v => { sens = v; store('sens', v); }, v => v.toFixed(2) + '×');
 segRow('fps', ['30', '60', '120', 'Unlimited'], () => fps, k => { fps = k; store('fps', k); });
 function settings(open) {
@@ -1368,7 +1381,7 @@ function settings(open) {
   if (open) { document.exitPointerLock(); for (const k in keys) keys[k] = false; $('closeSettings').focus(); }
   else if ($('menu').style.display === 'none') lock(); else $('openSettings').focus();
 }
-$('openSettings').onclick = () => settings(true);
+$('openSettings').onclick = () => { AC.resume(); settings(true); };
 $('closeSettings').onclick = () => settings(false);
 addEventListener('keydown', e => { if (e.code === 'Escape' && paused) settings(false); });
 $('start').onclick = async () => {

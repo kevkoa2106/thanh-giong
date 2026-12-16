@@ -17,7 +17,7 @@ You start as the old woman in Phù Đổng village and find the giant footprint 
 | Space / J / click | Swing (in battle) |
 | F | Breathe fire (in battle) |
 | W / S, 1–3, Enter | Pick a line in a dialogue choice |
-| P | Settings (render distance, anti-aliasing) |
+| P | Settings (graphics, controls, music, ambience and sound effects) |
 | Enter | Skip a cutscene |
 | ` (backtick) | Debug: jump to any part of the game |
 
@@ -62,6 +62,6 @@ The game's code is under the [MIT License](LICENSE). Third-party parts keep thei
 
 ## Credits
 
-Built with [three.js](https://threejs.org) and helpers from [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) (both MIT). The font is Cormorant Garamond (SIL OFL 1.1). All music and sound were synthesized in code. See [CREDITS](CREDITS) and [licenses/](licenses).
+Built with [three.js](https://threejs.org) and helpers from [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) (both MIT). The font is Cormorant Garamond (SIL OFL 1.1). The game uses “Ripples”, “Eastern Thought”, “Five Armies” and “Overheat” by [Kevin MacLeod](https://incompetech.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The recordings were edited, normalized, faded and encoded for the game. Ambience and effects were synthesized in code. See [CREDITS](CREDITS) and [licenses/](licenses).
 
 The secret fighter's model is “Dragon Ball Z Budokai Tenkaichi 3 - Goku (End)” by [ChaoAmon](https://sketchfab.com/2-Ban), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), from [Sketchfab](https://sketchfab.com/3d-models/dragon-ball-z-budokai-tenkaichi-3-goku-end-a235374abe2240dba10973b1884fb08f); it is posed in code (`fighter.js`). Goku and Dragon Ball belong to their owners; this is a fan easter egg.
