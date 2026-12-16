@@ -1,25 +1,25 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797417991';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797417991';
-import { drawPonds } from './ponds.js?v=1797417991';
-import { PLAN } from './villageplan.js?v=1797417991';
-import { buildField } from './field.js?v=1797417991';
-import { buildHouse } from './house.js?v=1797417991';
-import { buildVillage } from './village.js?v=1797417991';
-import { buildBattle } from './battle.js?v=1797417991';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797417991';
-import { animals } from './farm.js?v=1797417991';
-import { buildHamlet } from './hamlet.js?v=1797417991';
-import { particles } from './fx.js?v=1797417991';
-import { drawOverlay, overlayReady } from './ui.js?v=1797417991';
-import { K, faceAll, bamboo } from './common.js?v=1797417991';
-import { glow } from './px.js?v=1797417991';
-import { loadFighter } from './fighter.js?v=1797417991';
-import { buildTemple } from './temple.js?v=1797417991';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797417991';
-import { makeChar, SPX } from './chars.js?v=1797417991';
+import { makePost } from './post_ts.js?v=1797419144';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797419144';
+import { drawPonds } from './ponds.js?v=1797419144';
+import { PLAN } from './villageplan.js?v=1797419144';
+import { buildField } from './field.js?v=1797419144';
+import { buildHouse } from './house.js?v=1797419144';
+import { buildVillage } from './village.js?v=1797419144';
+import { buildBattle } from './battle.js?v=1797419144';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797419144';
+import { animals } from './farm.js?v=1797419144';
+import { buildHamlet } from './hamlet.js?v=1797419144';
+import { particles } from './fx.js?v=1797419144';
+import { drawOverlay, overlayReady } from './ui.js?v=1797419144';
+import { K, faceAll, bamboo } from './common.js?v=1797419144';
+import { glow } from './px.js?v=1797419144';
+import { loadFighter } from './fighter.js?v=1797419144';
+import { buildTemple } from './temple.js?v=1797419144';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797419144';
+import { makeChar, SPX } from './chars.js?v=1797419144';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -98,6 +98,11 @@ const filmFrame = t => {
 // —— audio: slices of the film's mix ——
 const AC = new AudioContext();
 let mix = null, src = null, srcGain = null;
+const musicGain = AC.createGain(); musicGain.connect(AC.destination);   // the music volume setting
+const setting = (k, d) => { try { const v = localStorage.getItem('tg.' + k); return v == null ? d : v; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem('tg.' + k, v); } catch {} };
+let music = +setting('music', 100), sens = +setting('sens', 1), fps = setting('fps', '60');
+musicGain.gain.value = music / 100;
 fetch('audio/mix.m4a').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(b => mix = b).catch(e => console.warn('no soundtrack', e));
 function stopMix(f = .4) {
   if (!src) return;
@@ -105,7 +110,7 @@ function stopMix(f = .4) {
 }
 function playMix(from, to, loop = false) {
   stopMix(); if (!mix) return;
-  src = AC.createBufferSource(); src.buffer = mix; srcGain = AC.createGain(); src.connect(srcGain).connect(AC.destination);
+  src = AC.createBufferSource(); src.buffer = mix; srcGain = AC.createGain(); src.connect(srcGain).connect(musicGain);
   srcGain.gain.setValueAtTime(0, AC.currentTime); srcGain.gain.linearRampToValueAtTime(1, AC.currentTime + .3);
   if (loop) { src.loop = true; src.loopStart = from; src.loopEnd = to; src.start(0, from); } else src.start(0, from, to - from);
 }
@@ -142,8 +147,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 addEventListener('mousemove', e => {
   if (!locked || paused || cut || scripted || !play) return;
-  turn -= e.movementX * .0025;
-  tilt = THREE.MathUtils.clamp(pitch + tilt + e.movementY * .002, -.6, 1.1) - pitch;
+  turn -= e.movementX * .0025 * sens;
+  tilt = THREE.MathUtils.clamp(pitch + tilt + e.movementY * .002 * sens, -.6, 1.1) - pitch;
 });
 // Consume accumulated mouse motion before movement so steering and the view stay aligned.
 function updateLook(dt) {
@@ -220,7 +225,8 @@ function fadeTo(objs, target, k) {
 }
 let followY, clearance = 0;
 let lift = 0;   // eased extra pitch while something stands behind the player
-const LOW = .12;   // the lowest the camera orbits; pitch under it looks up from there
+const LOW = .12;   // under this pitch he is looking up: the camera dips below his head instead of orbiting
+const _low = new THREE.Vector3();
 function chase(p, d, h, y = 0, blockers = [], dt = 0, ground = null) {
   if (ground) {
     // Soften small ledges while keeping the rider in frame on long climbs.
@@ -248,8 +254,15 @@ function chase(p, d, h, y = 0, blockers = [], dt = 0, ground = null) {
     clearance = Math.max(rise, clearance * Math.exp(-7 * dt));
     c.y += clearance;
   }
+  if (pitch < LOW) {   // looking up, as in Minecraft's third-person view: the camera swings under his head along the
+    // look line and slides in toward him where it meets the ground, so he stays centred with the sky behind him
+    const sp = Math.sin(pitch), cp = Math.cos(pitch), hy = y + h, bx = Math.sin(yaw) * cp, bz = Math.cos(yaw) * cp;
+    let dd = d;
+    for (let i = 0; i < 3; i++) { const fl = (ground ? ground(p.x + bx * dd, p.z + bz * dd) : y) + .6; if (hy + sp * dd < fl) dd = Math.max(1.5, (hy - fl) / -sp); }
+    _low.set(p.x + bx * dd, hy + sp * dd, p.z + bz * dd);
+    c.lerp(_low, THREE.MathUtils.clamp((LOW - pitch) / .15, 0, 1));   // blend in from the usual orbit, no jump
+  }
   camera.fov = 40; camera.updateProjectionMatrix(); camera.lookAt(p.x, y + h, p.z);
-  if (pitch < LOW) camera.rotateX(LOW - pitch);
 }
 
 // —— game state ——
@@ -844,7 +857,7 @@ function battleAct(phase = 0, from = null) {   // 0: the iron staff; 1: the bamb
   attack = kind => {
     if (act || clock < (kind === 'fire' ? fireReady : ready)) return;
     act = { kind, t: clock + (kind === 'fire' ? FIRE.duration : .35) };
-    if (kind === 'fire') { fireReady = clock + 4; contacts.length = 0; strike((d, along, lat) => along > FIRE.start && along < FIRE.end && lat < FIRE.half, 8, 2); }
+    if (kind === 'fire') { fireReady = clock + 4; contacts.length = 0; dir.set(-Math.sin(yaw), 0, -Math.cos(yaw)); strike((d, along, lat) => along > FIRE.start && along < FIRE.end && lat < FIRE.half, 8, 2); }
     else { ready = clock + .6; strike(d => d < reach, phase ? 4 : 3, 2); }   // a sweep all the way round him
   };
   play = dt => {
@@ -1111,6 +1124,7 @@ function summitAct(atTop = false, from = null, out = false, home = false, back =
     let lookBack = 0, lookDown = 0;
     let walk = 0, steep = -9, top = false, viewing = false, ready = false, panorama = 0, wi = atTop ? WAY.length : 0;
     if (!from) { yaw = out || home ? 0 : Math.atan2(p.x, p.z); pitch = out || home ? .48 : .35; lift = 0; clock = 0; }
+    if (back) { yaw = Math.atan2(p.x - GATE.x, p.z - (GATE.z - 4)); pitch = .32; }   // face the village gate (forward is −sin yaw, −cos yaw)
     const t0 = clock, seen = new Set(); interact = null; flock = null; reading = null; let busy = false;
     if (!ride) windOn();
     keysLine('WASD ride · mouse look (click) · Shift gallop · P settings');
@@ -1278,6 +1292,13 @@ function segRow(id, opts, get, set) {
 }
 segRow('dist', Object.keys(DIST), () => dist, k => { dist = k; try { localStorage.setItem('tg.dist', k); } catch {} });
 segRow('aa', Object.keys(AA), () => aa, k => { if (k === aa) return; aa = k; try { localStorage.setItem('tg.aa', k); } catch {} buildPost(); });
+function rangeRow(id, get, set, show) {
+  const el = $(id), out = $(id + 'Out'); el.value = get(); out.textContent = show(get());
+  el.oninput = () => { set(+el.value); out.textContent = show(+el.value); };
+}
+rangeRow('music', () => music, v => { music = v; musicGain.gain.setTargetAtTime(v / 100, AC.currentTime, .05); store('music', v); }, v => v + '%');
+rangeRow('sens', () => sens, v => { sens = v; store('sens', v); }, v => v.toFixed(2) + '×');
+segRow('fps', ['30', '60', '120', 'Unlimited'], () => fps, k => { fps = k; store('fps', k); });
 function settings(open) {
   paused = open; $('settings').style.display = open ? 'flex' : 'none';
   if (open) { document.exitPointerLock(); for (const k in keys) keys[k] = false; $('closeSettings').focus(); }
@@ -1300,7 +1321,7 @@ function tick(dt) {
     else filmFrame(t);
   } else if (play) { updateLook(dt); play(dt); }
 }
-// performance: every set's look-alike billboards drawn in batches, and the Shift+F5 overlay
+// performance: every set's look-alike billboards drawn in batches, and the Shift+5 overlay
 // the open world's ponds: skip their reflection while the mountain's ground stands between the camera and every point
 // of every one of them (only the ground is counted, so a pond that shows is never skipped)
 const _pc = new THREE.Vector3();
@@ -1317,11 +1338,17 @@ function behindHill(p) {
 }
 ALL_BLOCKERS().forEach(o => o.userData.noBatch = true);   // what fades out of the camera's way stays drawn on its own
 const SCENES = [...new Set(Object.values(SETS).map(s => s.scene))], BATCHES = SCENES.map(sc => batchBillboards(sc, SCENES)), perf = perfOverlay(renderer);
+let shown = 0;
 function loop(now) {
+  requestAnimationFrame(loop);
+  if (fps !== 'Unlimited') {   // frame limit: skip the display's frames that come too soon; the remainder carries over so 144 Hz still averages the limit
+    const iv = 1000 / +fps, el = now - shown;
+    if (el < iv - 1) return;
+    shown = el > 250 ? now : now - el % iv;
+  }
   perf.begin();
   tick(paused ? 0 : Math.min(.05, Math.max(0, now - last) / 1000)); last = now;
   perf.end(now);
-  requestAnimationFrame(loop);
 }
 menu(); requestAnimationFrame(loop);
 // debug links: ?debug opens the jump list; ?part=<link> (see PARTS) starts there once you click or press a key,

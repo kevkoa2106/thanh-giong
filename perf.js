@@ -1,5 +1,5 @@
 // Speed without changing a pixel: draw many identical billboards in one call, split a huge grid mesh into tiles the
-// camera can cull, and a performance overlay (Shift+F5).
+// camera can cull, and a performance overlay (Shift+5).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -153,17 +153,27 @@ export function mergeStatic(group) {
   return { before, after, set(on) { for (const b of done) { b.me.visible = on; for (const o of b.src) o.visible = !on; } } };   // set: for side-by-side checks
 }
 
-// Shift+F5: frames per second, 1% lows, frame time, draw calls and triangles per frame, and the round trip to the
+// Shift+5: frames per second, 1% lows, frame time, draw calls and triangles per frame, and the round trip to the
 // site the game is served from (ping) with the share of those requests lost. It is a single-player game, so that is
 // the only network there is.
 export function perfOverlay(renderer) {
   const el = document.createElement('div');
   Object.assign(el.style, { position: 'fixed', left: '8px', top: '8px', zIndex: 99999, padding: '8px 10px', font: '12px/1.45 ui-monospace, Menlo, monospace',
-    color: '#e8f0e0', background: 'rgba(8,10,12,.78)', border: '1px solid rgba(255,255,255,.15)', borderRadius: '6px', whiteSpace: 'pre', pointerEvents: 'none', display: 'none' });
-  document.body.appendChild(el);
+    color: '#e8f0e0', background: 'rgba(8,10,12,.78)', border: '1px solid rgba(255,255,255,.15)', borderRadius: '6px', whiteSpace: 'pre', pointerEvents: 'none', display: 'none', alignItems: 'flex-start' });
+  const txt = document.createElement('div'), G = document.createElement('canvas'), gx = G.getContext('2d');
+  G.width = 240; G.height = 120; Object.assign(G.style, { width: '120px', height: '60px', alignSelf: 'center' });   // frame time graph: the last 120 frames, 2× for sharp lines
+  el.style.gap = '10px'; el.append(txt, G); document.body.appendChild(el);
+  const graph = () => {   // bars up to 50 ms; lines at 16.7 ms (60 fps) and 33.3 ms (30 fps)
+    const n = 120, w = G.width / n, y = ms => G.height - Math.min(ms, 50) / 50 * G.height, t = times.slice(-n);
+    gx.clearRect(0, 0, G.width, G.height); gx.fillStyle = 'rgba(255,255,255,.06)'; gx.fillRect(0, 0, G.width, G.height);
+    t.forEach((ms, i) => { gx.fillStyle = ms > 33.4 ? '#e8684a' : ms > 16.8 ? '#e8c34a' : '#7fd17a'; const top = y(ms); gx.fillRect((n - t.length + i) * w, top, Math.max(1, w - .5), G.height - top); });
+    gx.strokeStyle = 'rgba(255,255,255,.35)'; gx.lineWidth = 1; gx.setLineDash([4, 4]);
+    for (const ms of [16.7, 33.3]) { gx.beginPath(); gx.moveTo(0, y(ms) + .5); gx.lineTo(G.width, y(ms) + .5); gx.stroke(); }
+    gx.setLineDash([]); gx.fillStyle = 'rgba(232,240,224,.7)'; gx.font = '18px ui-monospace, Menlo, monospace'; gx.fillText('16.7', 4, y(16.7) - 4); gx.fillText('33.3', 4, y(33.3) - 4);
+  };
   const times = [], pings = []; let on = false, last = 0, shown = 0, calls = 0, tris = 0, pingT = 0;
   renderer.info.autoReset = false;   // count every pass of a frame (shadows, reflection, post) together
-  addEventListener('keydown', e => { if (e.code === 'F5' && e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { on = !on; el.style.display = on ? 'block' : 'none'; } } }, true);   // never reloads the page
+  addEventListener('keydown', e => { if (e.code === 'Digit5' && e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { on = !on; el.style.display = on ? 'flex' : 'none'; } } }, true);   // never reloads the page
   async function ping() {
     const t0 = performance.now();
     try { const r = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' }); pings.push(r.ok ? performance.now() - t0 : -1); }
@@ -178,13 +188,14 @@ export function perfOverlay(renderer) {
       last = now; calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
       if (!on) return;
       if (now - pingT > 2000) { pingT = now; ping(); }
+      graph();
       if (now - shown < 250) return; shown = now;
       const recent = times.slice(-60), avg = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length);
       const sorted = [...times].sort((a, b) => b - a), worst = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 100)));
       const low = 1000 / (worst.reduce((a, b) => a + b, 0) / worst.length);
       const ok = pings.filter(p => p >= 0), loss = pings.length ? 100 * (pings.length - ok.length) / pings.length : 0;
-      el.textContent = `FPS          ${(1000 / avg).toFixed(0)}\n1% low       ${low.toFixed(0)} fps\nFrame time   ${avg.toFixed(1)} ms\nDraw calls   ${calls}\nTriangles    ${(tris / 1000).toFixed(0)}k\n` +
-        `Ping (site)  ${ok.length ? ok.at(-1).toFixed(0) + ' ms' : '…'}\nPacket loss  ${loss.toFixed(0)}% (${pings.length - ok.length}/${pings.length})\nShift+F5 to close`;
+      txt.textContent = `FPS          ${(1000 / avg).toFixed(0)}\n1% low       ${low.toFixed(0)} fps\nFrame time   ${avg.toFixed(1)} ms\nDraw calls   ${calls}\nTriangles    ${(tris / 1000).toFixed(0)}k\n` +
+        `Ping (site)  ${ok.length ? ok.at(-1).toFixed(0) + ' ms' : '…'}\nPacket loss  ${loss.toFixed(0)}% (${pings.length - ok.length}/${pings.length})\nShift+5 to close`;
     },
   };
 }

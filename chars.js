@@ -1,6 +1,6 @@
 // Pixel characters for Thánh Gióng: drawn pixel by pixel (3/4 side view facing right), one frame per pose → atlas → lit billboard
 import * as THREE from 'three';
-import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797417991';
+import { PX, ramp, hex, texOf, billboard, blob } from './px.js?v=1797419144';
 
 export const SPX = 1 / 30;   // character pixel → metres
 const R = (cols) => ramp(cols, .22);
