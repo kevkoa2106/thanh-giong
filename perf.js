@@ -3,17 +3,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// A row-ordered grid (seg×seg quads, 6 vertices each, non-indexed) → n×n tiles over one reordered copy of its buffers.
+// A row-ordered grid (seg×seg quads, 6 vertices each, non-indexed) → tiles over one reordered copy of its buffers.
 // The vertices are the same; only their order changes, so each tile is a contiguous draw range with its own bounds.
-export function tileGrid(mesh, seg, n) {
-  const g = mesh.geometry, per = seg / n, names = Object.keys(g.attributes), out = {};
+export function tileGrid(mesh, edges) {
+  const g = mesh.geometry, seg = edges.at(-1), n = edges.length - 1, names = Object.keys(g.attributes), out = {};
   for (const k of names) { const a = g.attributes[k]; out[k] = new THREE.BufferAttribute(new a.array.constructor(a.array.length), a.itemSize, a.normalized); }
   const ranges = []; let o = 0;
   for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) {
     const start = o;
-    for (let iy = cy * per; iy < (cy + 1) * per; iy++) for (let ix = cx * per; ix < (cx + 1) * per; ix++, o += 6) {
-      const q = (iy * seg + ix) * 6;
-      for (const k of names) { const s = g.attributes[k].itemSize; out[k].array.set(g.attributes[k].array.subarray(q * s, (q + 6) * s), o * s); }
+    const count = (edges[cx + 1] - edges[cx]) * 6;
+    for (let y = edges[cy]; y < edges[cy + 1]; y++, o += count) {
+      const q = (y * seg + edges[cx]) * 6;
+      for (const k of names) { const s = g.attributes[k].itemSize; out[k].array.set(g.attributes[k].array.subarray(q * s, (q + count) * s), o * s); }
     }
     ranges.push([start, o - start]);
   }

@@ -57,7 +57,7 @@ class DofScenePass extends Pass {
   constructor(scene, camera, w, h, o = {}) {
     super(); this.scene = scene; this.camera = camera; this.needsSwap = true; this.s = o.ssaa || 1;
     this.rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
-    this.rtC = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+    this.rtC = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
     this.coc = new FullScreenQuad(new THREE.ShaderMaterial(cocShader));
     this.gat = new FullScreenQuad(new THREE.ShaderMaterial(gatherShader));
     this.gat.material.uniforms.res.value.set(w, h);
@@ -70,8 +70,20 @@ class DofScenePass extends Pass {
       this.aoAmt = o.aoAmt ?? .85;
     }
   }
+  dispose() {
+    this.rt.dispose(); this.rtC.dispose(); this.ao?.dispose();
+    this.coc.material.dispose(); this.gat.material.dispose();
+  }
   render(renderer, writeBuffer) {
     renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(this.scene, this.camera);
+    const g = this.gat.material.uniforms;
+    g.maxCoc.value = this.maxCoc * this.s;
+    if (g.maxCoc.value < .5 && !this.ao) {
+      // The gather shader already copies sharp frames. Skip writing a full-size blur map.
+      g.tIn.value = this.rt.texture;
+      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.gat.render(renderer);
+      return;
+    }
     if (this.ao && this.aoAmt > 0) this.ao.render(renderer, null, null);
     const u = this.coc.material.uniforms;
     u.tColor.value = this.rt.texture; u.tDepth.value = this.rt.depthTexture; u.focus.value = this.focus; u.aper.value = this.aper * this.s; u.maxCoc.value = this.maxCoc * this.s;
@@ -79,7 +91,7 @@ class DofScenePass extends Pass {
     u.tiltAmt.value = (this.tiltAmt || 0) * this.s; u.tiltC.value = this.tiltC ?? .5; u.tiltW.value = this.tiltW ?? .1; u.tiltF.value = this.tiltF ?? .3;
     u.tAO.value = this.ao ? this.ao.gtaoMap : null; u.aoDebug.value = this.aoDebug ? 1 : 0; u.aoAmt.value = this.ao ? this.aoAmt : 0;
     renderer.setRenderTarget(this.rtC); this.coc.render(renderer);
-    const g = this.gat.material.uniforms; g.tIn.value = this.rtC.texture; g.maxCoc.value = this.maxCoc * this.s;
+    g.tIn.value = this.rtC.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.gat.render(renderer);
   }
 }
@@ -97,7 +109,7 @@ const vignetteShader = {
 
 export function makePost(renderer, scene, camera, w, h, o = {}) {
   const s = o.ssaa || 1, W = w * s, H = h * s;
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }));
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false }));
   const dof = new DofScenePass(scene, camera, W, H, o);
   const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .2, .5, 1.6);
   const vig = new ShaderPass(vignetteShader);

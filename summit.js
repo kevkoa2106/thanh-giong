@@ -1,15 +1,15 @@
 // Set 5 — the summit of Sóc Sơn at sunset → twilight. Shot 'summit': orbit half-way round, armour hung on the pine, he rises as a light
 import * as THREE from 'three';
-import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797464116';
-import { climate, outerHeight, plantRegions } from './biomes.js?v=1797464116';
-import { bannerTex } from './battle.js?v=1797464116';
-import { mesh, ridge } from './kit.js?v=1797464116';
-import { sky, stars, particles } from './fx.js?v=1797464116';
-import { makeChar } from './chars.js?v=1797464116';
-import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797464116';
-import { tileGrid } from './perf.js?v=1797464116';
-import { T, SHOTS } from './story.js?v=1797464116';
-import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797464116';
+import { PX, PPM, ramp, fbm, h2, texOf, glow, billboard } from './px.js?v=1797476192';
+import { climate, outerHeight, plantRegions } from './biomes.js?v=1797476192';
+import { bannerTex } from './battle.js?v=1797476192';
+import { mesh, ridge } from './kit.js?v=1797476192';
+import { sky, stars, particles } from './fx.js?v=1797476192';
+import { makeChar } from './chars.js?v=1797476192';
+import { K, tree, bamboo, faceAll, rig } from './common.js?v=1797476192';
+import { tileGrid } from './perf.js?v=1797476192';
+import { T, SHOTS } from './story.js?v=1797476192';
+import { seg, ss, lerp, mulberry } from './vendor/lib.js?v=1797476192';
 
 function cloudTex() {
   const P = new PX(128, 128), R = ramp(['#5a3a5a', '#9a5a6e', '#d8888a', '#ffc0a0', '#fff0d8'], .45);
@@ -153,16 +153,19 @@ export function buildSummit() {
   const grid = g.attributes.position;
   for (let i = 0; i < grid.count; i++) grid.setXYZ(i, axis(i % SIDE - HALF), heights[i], axis(Math.floor(i / SIDE) - HALF));
   g.setAttribute('zone', new THREE.BufferAttribute(zones, 4));
-  const me = mesh(g, terrainMat(), { cast: false }), p = me.geometry.attributes.position, c = new Float32Array(p.count * 3);
+  const c = new Float32Array(grid.count * 3);
   const col = new THREE.Color(), dry = new THREE.Color('#d8c080');
-  for (let v = 0; v < p.count; v++) {   // broad lighter, darker and drier patches (faces are flat-shaded: no normals needed)
-    const x = p.getX(v), y = p.getY(v), z = p.getZ(v);
-    const patch = fbm(x * .012 + 40, z * .012, 7, 3), high = Math.min(1, Math.max(0, 1 + y / 90));
+  for (let v = 0; v < grid.count; v++) {   // broad lighter, darker and drier patches (faces are flat-shaded: no normals needed)
+    const x = grid.getX(v), z = grid.getZ(v);
+    const patch = fbm(x * .012 + 40, z * .012, 7, 3), high = Math.min(1, Math.max(0, 1 + grid.getY(v) / 90));
     col.setScalar(.7 + patch * .6).lerp(dry, Math.max(0, patch - .5) * .9 + high * .2);
     c.set([col.r, col.g, col.b], v * 3);
   }
-  me.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  scene.add(...tileGrid(me, SIDE - 1, 4)); me.geometry.dispose(); me.geometry = new THREE.BufferGeometry();   // 4×4 tiles the camera (and the ponds' reflection) can cull; `me` keeps only the shared material
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const me = mesh(g, terrainMat(), { cast: false });
+  // Isolate the 1440 m border cells and split at the change in grid spacing (±360 m).
+  scene.add(...tileGrid(me, [0, 1, 76, 136, 196, HALF, 316, 376, 436, 511, SIDE - 1]));
+  me.geometry.dispose(); me.geometry = new THREE.BufferGeometry();
   // groves of pine (banyans on the lower slopes) and boulders strewn over the slopes and below the cliffs: only where it
   // is gentle, never on the summit; `solids` are their trunks and rocks for the game to ride round
   const solids = [], groves = [], landmarks = [], clutter = [], Rn = mulberry(4), gentle = (x, z) => { const y = hAt(x, z); return Math.abs(hAt(x + 1, z) - y) + Math.abs(hAt(x, z + 1) - y) < .9; };

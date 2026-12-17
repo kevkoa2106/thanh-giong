@@ -1,26 +1,26 @@
 // Thánh Gióng — the playable legend: the film's scenes as play, with the film itself as the cutscenes.
 // The worlds are the film's sets; the cutscenes are the film itself, rendered live with its own soundtrack.
-import { soundtrack } from './soundtrack.js?v=1797464116';
+import { soundtrack } from './soundtrack.js?v=1797476192';
 import * as THREE from 'three';
-import { makePost } from './post_ts.js?v=1797464116';
-import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797464116';
-import { drawPonds } from './ponds.js?v=1797464116';
-import { PLAN } from './villageplan.js?v=1797464116';
-import { buildField } from './field.js?v=1797464116';
-import { buildHouse } from './house.js?v=1797464116';
-import { buildVillage } from './village.js?v=1797464116';
-import { buildBattle } from './battle.js?v=1797464116';
-import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797464116';
-import { animals } from './farm.js?v=1797464116';
-import { buildHamlet } from './hamlet.js?v=1797464116';
-import { particles } from './fx.js?v=1797464116';
-import { drawOverlay, overlayReady } from './ui.js?v=1797464116';
-import { K, faceAll, bamboo } from './common.js?v=1797464116';
-import { glow } from './px.js?v=1797464116';
-import { loadFighter } from './fighter.js?v=1797464116';
-import { buildTemple } from './temple.js?v=1797464116';
-import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797464116';
-import { makeChar, SPX } from './chars.js?v=1797464116';
+import { makePost } from './post_ts.js?v=1797476192';
+import { T, SHOTS, DUR, bar, shotAt } from './story.js?v=1797476192';
+import { drawPonds } from './ponds.js?v=1797476192';
+import { PLAN } from './villageplan.js?v=1797476192';
+import { buildField } from './field.js?v=1797476192';
+import { buildHouse } from './house.js?v=1797476192';
+import { buildVillage } from './village.js?v=1797476192';
+import { buildBattle } from './battle.js?v=1797476192';
+import { buildSummit, hAt, hGround, MT, WAY, PLAIN, START as CLIMB_START } from './summit.js?v=1797476192';
+import { animals } from './farm.js?v=1797476192';
+import { buildHamlet } from './hamlet.js?v=1797476192';
+import { particles } from './fx.js?v=1797476192';
+import { drawOverlay, overlayReady } from './ui.js?v=1797476192';
+import { K, faceAll, bamboo } from './common.js?v=1797476192';
+import { glow } from './px.js?v=1797476192';
+import { loadFighter } from './fighter.js?v=1797476192';
+import { buildTemple } from './temple.js?v=1797476192';
+import { batchBillboards, perfOverlay, mergeStatic } from './perf.js?v=1797476192';
+import { makeChar, SPX } from './chars.js?v=1797476192';
 
 const W = 1280, H = 720;
 const $ = id => document.getElementById(id);
@@ -1436,7 +1436,7 @@ function loop(now) {
   if (fps !== 'Unlimited') {   // frame limit: skip the display's frames that come too soon; the remainder carries over so 144 Hz still averages the limit
     const iv = 1000 / +fps, el = now - shown;
     if (el < iv - 1) return;
-    shown = el > 250 ? now : now - el % iv;
+    shown = el > 250 ? now : shown + Math.floor((el + 1) / iv) * iv;   // count the same 1 ms tolerance when advancing
   }
   perf.begin();
   tick(paused ? 0 : Math.min(.05, Math.max(0, now - last) / 1000)); last = now;
